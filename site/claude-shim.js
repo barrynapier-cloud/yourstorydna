@@ -1,31 +1,62 @@
-// On yourstorydna.com there is no Claude artifact runtime, so this gives the page the same
-// window.claude.use() calls it uses inside the preview, backed by the site's own /api.
+// Browser shim for yourstorydna.com: wires window.claude.use(), loads The Librarian (/librarian.js)
+// and The Observatory v32 suite (/observatory.js) so app rebuilds never drop them.
 (function () {
   window.STORYDNA_API = '/api';
-  if (window.claude) return;
-  async function call(url, opts) { const r = await fetch(url, opts); if (!r.ok) throw { code: r.status }; return r.json(); }
-  const sample = {
-    async json(prompt) { const r = await call('/api/sample', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt }) }); if (!r.json) throw { code: 'parse' }; return r.json; },
-    async text(prompt) { return (await call('/api/sample', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt }) })).text; },
-  };
-  function collection(name) {
-    if (name !== 'books') throw new Error('unknown collection');
-    let n = 1000;
-    const api = {
-      limit(x) { n = x; return api; },
-      async get() { const r = await call('/api/books?limit=' + n); return { docs: r.docs.map(d => ({ data: () => d })) }; },
-      doc(id) { return { set: d => call('/api/books/' + encodeURIComponent(id), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) }) }; },
-    };
-    return api;
+  for (const src of ['/librarian.js', '/observatory.js']) {
+    if (!document.querySelector(`script[src="${src}"]`)) {
+      const s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
+    }
   }
-  let health = null;
-  const ok = () => health || (health = call('/api/health').catch(() => ({})));
+  if (window.claude) return;
+  async function call(url, opts = {}) {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(24000) : undefined;
+    const r = await fetch(url, { credentials: 'same-origin', signal, ...opts });
+    let j = null;
+    try { j = await r.json(); } catch {}
+    if (!r.ok) throw { code: r.status === 429 ? 'rate_limited' : r.status, error: j && j.error, message: j && j.message };
+    return j || {};
+  }
+  const sample = {
+    async json(prompt, opts) {
+      const r = await call('/api/sample', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt, ...(opts || {}) }),
+      });
+      return r.json;
+    },
+  };
+  const db = {
+    collection(name) {
+      if (name !== 'books') throw new Error('unknown collection');
+      return {
+        limit(n) {
+          return {
+            async get() {
+              const r = await call('/api/books?limit=' + (n | 0));
+              return { docs: (r.docs || []).map(d => ({ data: () => d })) };
+            },
+          };
+        },
+        doc(id) {
+          return {
+            set(data) {
+              return call('/api/books/' + encodeURIComponent(id), {
+                method: 'PUT',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(data),
+              });
+            },
+          };
+        },
+      };
+    },
+  };
   window.claude = {
     async use(cap) {
-      const h = await ok();
-      if (cap === 'sample') return h.model ? sample : null;
-      if (cap === 'db') return h.db ? { collection } : null;
-      return null; // downloads: the page falls back to a normal browser download
+      if (cap === 'sample') return sample;
+      if (cap === 'db') return db;
+      return null;
     },
   };
 })();

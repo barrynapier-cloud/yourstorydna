@@ -8,13 +8,17 @@ The server checks this repo every minute and copies `site/` live, so **publishin
 - Build the app in the project files (`the-library-app/ui3`, `python3 ui3/build.py lineage`), then copy `ui3/lineage.html` to `site/index.html` here and push.
 - Nothing secret goes in this repo. It is public.
 
-Server setup (Hostinger VPS 2165167, Docker): project `library-web` runs Caddy with automatic HTTPS and the `sync` service that pulls this repo.
+Server setup (Hostinger VPS, Docker): project `library-web` runs Caddy with automatic HTTPS and the `sync` service that pulls this repo.
 
-## API (`api/`)
+## API (`api/`) & App v32 ("Calm Observatory")
 
 `api/server.js` runs on the VPS as the `api` service and is reachable at `/api/*`:
-- `POST /api/sample` runs the app's own Claude prompts (needs `ANTHROPIC_API_KEY` on the server).
-- `GET /api/books`, `PUT /api/books/<id>` keep books readers add (Postgres table `site_books`).
+- `POST /api/sample` runs validated Story DNA lookup & character prompts.
+- `POST /api/chat` powers **The Librarian** (`site/librarian.js`) over `api/library.json` (725+ books, 499 genes + Vibes).
+- `POST /api/media-dna` translates films, TV shows, anime, and games into Story DNA genes + matching books.
+- `POST /api/scan-shelf` extracts book spines/covers from bookshelf or Kindle photos via Claude Vision.
+- `GET /api/books`, `GET /api/books/found`, `PUT /api/books/<id>` store and serve reader-researched books (`site_books`).
+- `site/observatory.js` (loaded by `site/claude-shim.js`) adds the Zero-Cold-Start Omnibox (Film/Game Sequencer, Goodreads/StoryGraph CSV Unwrapped, Bookshelf Vision Scan), Two-Reader **DNA Splice** (`?splice=`), and Collector Card PNG export.
 
 `site/claude-shim.js` gives the page the same `window.claude.use()` calls it has inside the Claude preview, backed by this API. The server adds the script tag to `index.html` automatically. Code changes here go live within a minute; the API restarts itself.
 
