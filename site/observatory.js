@@ -79,8 +79,8 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
 .obv-pri:hover{background:#fff}
 .obv-pri:disabled{opacity:.45;cursor:default}
 .obv-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
-.obv-chip{font:700 12.5px Manrope,sans-serif;color:#D5DEF6;background:#ffffff0a;border:1px solid #ffffff1f;border-radius:999px;padding:7px 13px;cursor:pointer}
-.obv-chip:hover{border-color:#5CE1FF;color:#fff}
+.obv-chip{font:700 12.5px Manrope,sans-serif;color:#D5DEF6;background:#ffffff0a;border:1px solid #ffffff1f;border-radius:999px;padding:7px 13px;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.obv-chip:hover,.obv-chip.on{border-color:#5CE1FF;color:#fff;background:#5CE1FF24}
 .obv-drop{border:2px dashed #5CE1FF66;border-radius:16px;padding:26px 18px;text-align:center;background:#5CE1FF08;cursor:pointer;transition:border-color .18s,background .18s;display:block}
 .obv-drop:hover{border-color:#5CE1FF;background:#5CE1FF12}
 .obv-drop input{position:absolute;opacity:0;width:1px;height:1px}
@@ -94,7 +94,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
 .obv-bk .cv{width:56px;height:84px;cursor:pointer}
 .obv-bk .cv-t,.obv-bk .cv-a{display:none}
 .obv-bk b{display:block;font:800 14px/1.22 Manrope,sans-serif;color:#fff;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.obv-bk em{display:block;font-style:normal;font-size:12px;color:#AEB9DA;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obv-bk em{display:block;font-style:normal;font-size:12px;line-height:1.28;color:#AEB9DA;margin-top:2px}
 .obv-bk button{margin-top:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid #5CE1FF66;background:#5CE1FF18;color:#5CE1FF;font:800 11.5px Manrope,sans-serif;cursor:pointer}
 .obv-bk button:hover{background:#5CE1FF;color:#040610}
 .obv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
@@ -225,7 +225,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
   function openOmnibox(initialTab = 'media', initialQuery = '') {
     const app = window.SDNA; if (!app) return;
     injectStyles();
-    document.querySelectorAll('.obv-back,#cardpop').forEach(e => e.remove());
+    document.querySelectorAll('.obv-back,#cardpop,.lvl').forEach(e => e.remove());
     let tab = initialTab;
     const wrap = document.createElement('div'); wrap.className = 'obv-back';
     wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Sequence into your Story DNA">
@@ -299,8 +299,8 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
           const mixBtn = out.querySelector('#obvApplyMix');
           if (mixBtn) mixBtn.onclick = () => { app.S.mix = tags.slice(0, 6); app.S.save(); close(); app.go('mix'); };
         };
-        body.querySelector('#obvMediaForm').onsubmit = e => { e.preventDefault(); runMedia(inp.value); };
-        body.querySelectorAll('[data-preset]').forEach(b => { b.onclick = () => { inp.value = b.dataset.preset; runMedia(inp.value); }; });
+        body.querySelector('#obvMediaForm').onsubmit = e => { e.preventDefault(); body.querySelectorAll('[data-preset]').forEach(c => c.classList.toggle('on', c.dataset.preset === inp.value.trim())); runMedia(inp.value); };
+        body.querySelectorAll('[data-preset]').forEach(b => { b.onclick = () => { body.querySelectorAll('[data-preset]').forEach(c => c.classList.toggle('on', c === b)); inp.value = b.dataset.preset; runMedia(inp.value); }; });
         if (initialQuery) runMedia(initialQuery); else setTimeout(() => inp.focus(), 30);
       } else if (tab === 'csv') {
         body.innerHTML = `<p style="margin:0 0 12px;color:#AEB9DA">Drop your Goodreads (<i>My Books &rarr; Import and export</i>) or StoryGraph CSV export. Runs privately in your browser in milliseconds.</p>
@@ -442,7 +442,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
   function openSpliceModal(incomingPartner = null) {
     const app = window.SDNA; if (!app) return;
     injectStyles();
-    document.querySelectorAll('.obv-back,#cardpop').forEach(e => e.remove());
+    document.querySelectorAll('.obv-back,#cardpop,.lvl').forEach(e => e.remove());
     let partner = incomingPartner || SPLICE_PRESETS[0];
 
     const wrap = document.createElement('div'); wrap.className = 'obv-back';
