@@ -10,14 +10,16 @@ The server checks this repo every minute and copies `site/` live, so **publishin
 
 Server setup (Hostinger VPS, Docker): project `library-web` runs Caddy with automatic HTTPS and the `sync` service that pulls this repo.
 
-## API (`api/`) & App v32 ("Calm Observatory")
+## API (`api/`) & App v33 ("Cross-Genre Story DNA + Dynamic OG")
 
 `api/server.js` runs on the VPS as the `api` service and is reachable at `/api/*`:
-- `POST /api/sample` runs validated Story DNA lookup & character prompts.
-- `POST /api/chat` powers **The Librarian** (`site/librarian.js`) over `api/library.json` (725+ books, 499 genes + Vibes).
+- `POST /api/sample` runs validated Story DNA lookup & character prompts across 6 genres (Sci-fi, Fantasy, Thriller & mystery, Horror & weird, Literary fiction, Historical & adventure).
+- `POST /api/chat` powers **The Librarian** (`site/librarian.js`) over `api/library.json` (2,748 books, 524 genes + Vibes).
 - `POST /api/media-dna` translates films, TV shows, anime, and games into Story DNA genes + matching books.
 - `POST /api/scan-shelf` extracts book spines/covers from bookshelf or Kindle photos via Claude Vision.
+- `GET /api/og` renders dynamic `1200x630` PNG Open Graph social preview cards (`@resvg/resvg-wasm` + bundled Unbounded/Manrope TTF fonts), and `GET /?splice=*|?book=*|?gene=*` injects personalized Open Graph & Twitter Card meta tags for link unfurling.
 - `GET /api/books`, `GET /api/books/found`, `PUT /api/books/<id>` store and serve reader-researched books (`site_books`).
+- `site/data/catalog_extra.json` hydrates the extended multi-genre catalog in the background after `0ms` first paint.
 - `site/observatory.js` (loaded by `site/claude-shim.js`) adds the Zero-Cold-Start Omnibox (Film/Game Sequencer, Goodreads/StoryGraph CSV Unwrapped, Bookshelf Vision Scan), Two-Reader **DNA Splice** (`?splice=`), and Collector Card PNG export.
 
 `site/claude-shim.js` gives the page the same `window.claude.use()` calls it has inside the Claude preview, backed by this API. The server adds the script tag to `index.html` automatically. Code changes here go live within a minute; the API restarts itself.
