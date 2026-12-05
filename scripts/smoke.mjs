@@ -70,6 +70,11 @@ try {
   assert.ok(hJson.librarian && hJson.librarian.books >= 2500, `Expected Librarian index >= 2500 books, got ${hJson.librarian?.books}`);
   assert.ok(hJson.librarian && hJson.librarian.genes >= 520, `Expected Librarian index >= 520 genes, got ${hJson.librarian?.genes}`);
 
+  // Check live multi-source cover resolver (/api/cover)
+  const covRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/cover?t=All%20Systems%20Red&a=Martha%20Wells`, { redirect: 'manual' });
+  assert.equal(covRes.status, 302, `Expected 302 from /api/cover, got ${covRes.status}`);
+  assert.ok(/^https:\/\//.test(covRes.headers.get('location') || ''), 'Expected HTTPS cover redirect URL');
+
   // Check dynamic 1200x630 PNG OG preview card endpoint + dynamic share HTML meta injection
   const ogRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/og?splice=Barry~Void%20Seer~hyperion~deep_time,cyberpunk`);
   assert.equal(ogRes.status, 200);

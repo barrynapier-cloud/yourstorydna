@@ -73,7 +73,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
 .l2-qbtn{font:700 12.5px/1 Manrope,sans-serif;color:#D5DEF6;background:#0A0E22cc;border:1px solid #9FB4FF40;border-radius:999px;height:36px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:border-color .18s,background .18s,color .18s}
 .l2-qbtn:hover{border-color:#5CE1FF;color:#fff;background:#5CE1FF1c}
 .l2-qbtn i{width:7px;height:7px;border-radius:50%;background:#5CE1FF;display:inline-block}
-.l2-qbtn.pk i{background:#FF7AC6}.l2-qbtn.ok i{background:#7CE6B8}
+.l2-qbtn.pk i{background:#FF7AC6}.l2-qbtn.ok i{background:#7CE6B8}.l2-qbtn.vb i{background:#FFC857}
 
 .obv-back{position:fixed;inset:0;z-index:1100;background:#03050ef2;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top,0px)) 14px max(14px,env(safe-area-inset-bottom,0px));overflow:auto;animation:obvIn .2s cubic-bezier(.22,1,.36,1) both}
 @keyframes obvIn{from{opacity:0;transform:scale(.985)}}
@@ -245,6 +245,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
     wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Sequence into your Story DNA">
       <div class="obv-head"><div><p class="obv-kick">Zero-Cold-Start Sequencer</p><h2>Add to your Story DNA</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
       <div class="obv-tabs" role="tablist">
+        <button class="obv-tab" data-tab="vibe" type="button">Pick by Vibe</button>
         <button class="obv-tab" data-tab="media" type="button">Film, Show or Game</button>
         <button class="obv-tab" data-tab="csv" type="button">Goodreads / StoryGraph</button>
         <button class="obv-tab" data-tab="shelf" type="button">Snap Bookshelf</button>
@@ -259,7 +260,39 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
     function paintTab() {
       wrap.querySelectorAll('.obv-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
       const body = wrap.querySelector('#obvBody');
-      if (tab === 'media') {
+      if (tab === 'vibe') {
+        let curV = ['vibe_eerie', 'vibe_mysterious'], curG = '';
+        const vibes = app.VIBES_LIST || [], vmap = app.VIBE_MAP || {}, combos = app.VIBE_COMBOS || [];
+        const renderVibeTab = () => {
+          const matches = app.B.filter(b => !app.S.books.includes(b.id) && !(app.S.nope || []).includes(b.id) && (!curG || b.genre === curG))
+            .map(b => { const hits = curV.filter(v => app.hasVibe(b, v)); return { b, hits, sc: hits.length * 14 + Math.log10(1 + (b.oln || 0)) }; })
+            .filter(o => curV.length ? o.hits.length > 0 : true)
+            .sort((a, c) => c.sc - a.sc)
+            .slice(0, 6);
+          body.innerHTML = `<p style="margin:0 0 10px;color:#AEB9DA">Tap a mood combo or blend up to 3 vibes you are in the mood for tonight.</p>
+            <div class="obv-chips" style="margin:0 0 10px">${combos.map(([lbl, vs]) => { const on = vs.length === curV.length && vs.every(x => curV.includes(x)); return `<button type="button" class="obv-chip${on ? ' on' : ''}" data-vc="${esc(vs.join(','))}">${esc(lbl)}</button>`; }).join('')}</div>
+            <div class="obv-chips" style="margin:0 0 10px">${vibes.map(g => `<button type="button" class="obv-chip${curV.includes(g[0]) ? ' on' : ''}" data-vt="${esc(g[0])}" title="${esc(g[2])}"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${app.vcol(g[0])};margin-right:6px"></span>${esc(g[1])}</button>`).join('')}</div>
+            <div class="obv-chips" style="margin:0 0 12px"><button type="button" class="obv-chip${!curG ? ' on' : ''}" data-vg="">All genres</button>${Object.entries(app.GENRES || {}).map(([k, lbl]) => `<button type="button" class="obv-chip${curG === k ? ' on' : ''}" data-vg="${k}">${esc(lbl)}</button>`).join('')}</div>
+            <div class="obv-res" style="margin-top:8px;padding-top:14px">
+              <div class="obv-grid">${matches.map(({ b, hits }) => `<div class="obv-bk" data-bid="${esc(b.id)}"><span class="cv-slot"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)} · ${esc((app.GENRES && app.GENRES[b.genre]) || 'Fiction')}</em><em style="color:#FFC857">${esc((hits.length ? hits : curV).slice(0, 2).map(v => (vmap[v] && vmap[v].name) || v).join(' · '))}</em><button type="button" data-seed="${esc(b.id)}">${app.S.books.includes(b.id) ? 'In DNA' : '+ Start from this'}</button></div></div>`).join('')}</div>
+              <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="obv-pri" id="obvFullVibes">Open Full Vibe Tuner &rarr;</button></div>
+            </div>`;
+          body.querySelectorAll('[data-vc]').forEach(b => { b.onclick = () => { curV = b.dataset.vc.split(',').filter(Boolean); renderVibeTab(); }; });
+          body.querySelectorAll('[data-vt]').forEach(b => { b.onclick = () => { const v = b.dataset.vt; if (curV.includes(v)) curV = curV.filter(x => x !== v); else if (curV.length >= 3) curV = [...curV.slice(1), v]; else curV = [...curV, v]; renderVibeTab(); }; });
+          body.querySelectorAll('[data-vg]').forEach(b => { b.onclick = () => { curG = b.dataset.vg; renderVibeTab(); }; });
+          body.querySelectorAll('.obv-bk').forEach(row => { const bk = app.byId[row.dataset.bid]; if (bk) { const c = app.cover(bk, 'div', true); c.onclick = () => { close(); app.openBook(bk); }; row.querySelector('.cv-slot').replaceWith(c); } });
+          body.querySelectorAll('[data-seed]').forEach(btn => {
+            btn.onclick = () => {
+              const id = btn.dataset.seed;
+              if (!app.S.books.includes(id)) { app.S.books.push(id); app.tagsOf(app.byId[id]).slice(0, 2).forEach(t => { app.S.love[id + '|' + t] = 1; }); app.S.seen[id] = 1; app.S.save(); }
+              close(); app.go('play'); app.toast(`Added ${app.byId[id].t} to your Story DNA.`);
+            };
+          });
+          const fv = body.querySelector('#obvFullVibes');
+          if (fv) fv.onclick = () => { close(); app.openVibes(curV); };
+        };
+        renderVibeTab();
+      } else if (tab === 'media') {
         body.innerHTML = `<p style="margin:0 0 12px;color:#AEB9DA">Name 1 to 3 movies, TV shows, anime, or games you loved. We map their story genes and find the books built from the same DNA.</p>
           <form class="obv-inp" id="obvMediaForm"><input id="obvMediaQ" type="text" placeholder="e.g. Severance, Interstellar, Outer Wilds" value="${esc(initialQuery)}" autocomplete="off"><button class="obv-pri" type="submit">Sequence</button></form>
           <div class="obv-chips">${['Severance + Dark', 'True Detective + Knives Out', 'Elden Ring + Witcher', 'Shogun + Succession', 'Interstellar + Arrival', 'Hereditary + Twin Peaks'].map(s => `<button type="button" class="obv-chip" data-preset="${esc(s)}">${esc(s)}</button>`).join('')}</div>
@@ -297,7 +330,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
           </div>`;
           out.querySelectorAll('.obv-bk').forEach(row => {
             const bk = app.byId[row.dataset.bid];
-            if (bk) { const c = app.cover(bk, 'div'); c.onclick = () => { close(); app.openBook(bk); }; row.querySelector('.cv-slot').replaceWith(c); }
+            if (bk) { const c = app.cover(bk, 'div', true); c.onclick = () => { close(); app.openBook(bk); }; row.querySelector('.cv-slot').replaceWith(c); }
           });
           out.querySelectorAll('[data-seed]').forEach(btn => {
             btn.onclick = () => {
@@ -381,7 +414,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
               <div class="obv-grid">${matched.map(m => `<div class="obv-bk" data-bid="${esc(m.id)}"><span class="cv-slot"></span><div><b>${esc(m.t)}</b><em>${esc(m.a || '')}</em></div></div>`).join('')}</div>
               ${matched.length ? `<div style="margin-top:14px"><button type="button" class="obv-pri" id="obvAddScanned">Add all ${matched.length} books to my DNA</button></div>` : ''}
             </div>`;
-            out.querySelectorAll('.obv-bk').forEach(row => { const bk = app.byId[row.dataset.bid]; if (bk) row.querySelector('.cv-slot').replaceWith(app.cover(bk, 'div')); });
+            out.querySelectorAll('.obv-bk').forEach(row => { const bk = app.byId[row.dataset.bid]; if (bk) row.querySelector('.cv-slot').replaceWith(app.cover(bk, 'div', true)); });
             const addBtn = out.querySelector('#obvAddScanned');
             if (addBtn) addBtn.onclick = () => {
               matched.forEach((m, idx) => {
@@ -621,7 +654,8 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
     const l2search = document.querySelector('.l2-search');
     if (l2search && !document.querySelector('.l2-quick')) {
       const row = document.createElement('div'); row.className = 'l2-quick';
-      row.innerHTML = `<button type="button" class="l2-qbtn" data-obv="media"><i></i>Film or Game &rarr; Books</button>
+      row.innerHTML = `<button type="button" class="l2-qbtn vb" data-obv="vibe"><i></i>Pick by Vibe</button>
+        <button type="button" class="l2-qbtn" data-obv="media"><i></i>Film or Game &rarr; Books</button>
         <button type="button" class="l2-qbtn ok" data-obv="csv"><i></i>Import Goodreads</button>
         <button type="button" class="l2-qbtn pk" data-obv="shelf"><i></i>Snap Bookshelf</button>`;
       l2search.insertAdjacentElement('afterend', row);

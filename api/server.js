@@ -342,6 +342,65 @@ async function perplexity(key, model, prompt, maxTokens = 900, systemPrompt = ''
   return { text, sources };
 }
 
+// ---------- live publisher cover resolver (Apple Books + Open Library) ----------
+const COVER_MEM = new Map();
+async function resolvePublisherCover(title, author = '') {
+  const cleanT = String(title || '').split(':')[0].trim().slice(0, 120);
+  const cleanA = String(author || '').split(/\band\b|,/i)[0].trim().slice(0, 80);
+  if (cleanT.length < 2) return null;
+  const cacheKey = (cleanT + '|' + cleanA).toLowerCase();
+  if (COVER_MEM.has(cacheKey)) return COVER_MEM.get(cacheKey);
+  if (COVER_MEM.size >= 4000) COVER_MEM.delete(COVER_MEM.keys().next().value);
+
+  const normAlnum = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+  const nt = normAlnum(cleanT);
+  const al = normAlnum(cleanA.split(/\s+/).pop() || '');
+
+  for (const media of ['ebook', 'audiobook']) {
+    try {
+      const q = encodeURIComponent((cleanT + ' ' + cleanA).trim());
+      const r = await fetch(`https://itunes.apple.com/search?media=${media}&limit=5&term=${q}`, {
+        headers: { 'user-agent': 'StoryDNA/1.0' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const results = Array.isArray(j.results) ? j.results : [];
+        for (const it of results) {
+          const rt = normAlnum(it.trackName || it.collectionName || '');
+          const ra = normAlnum(it.artistName || '');
+          const art = String(it.artworkUrl100 || '');
+          if (art && (nt && (rt.includes(nt) || nt.includes(rt))) && (!al || ra.includes(al))) {
+            const hiUrl = art.replace('100x100bb', '600x900bb');
+            COVER_MEM.set(cacheKey, hiUrl);
+            return hiUrl;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  try {
+    const params = new URLSearchParams({ title: cleanT, ...(cleanA ? { author: cleanA } : {}), limit: '3', fields: 'cover_i,title' });
+    const r = await fetch(`https://openlibrary.org/search.json?${params}`, {
+      headers: { 'user-agent': 'StoryDNA/1.0' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const doc = (j.docs || []).find(d => d && d.cover_i);
+      if (doc) {
+        const olUrl = `https://covers.openlibrary.org/b/id/${encodeURIComponent(doc.cover_i)}-L.jpg`;
+        COVER_MEM.set(cacheKey, olUrl);
+        return olUrl;
+      }
+    }
+  } catch {}
+
+  COVER_MEM.set(cacheKey, null);
+  return null;
+}
+
 // ---------- public routes ----------
 async function sample(req, res, ip) {
   if (!checkSameOrigin(req)) return send(res, 403, { error: 'forbidden' });
@@ -363,7 +422,7 @@ async function sample(req, res, ip) {
 async function foundBooks(res) {
   if (!db) return send(res, 503, { error: 'unavailable' });
   const r = await db.query(`SELECT data FROM site_books WHERE data->>'custom'='1' ORDER BY created_at DESC LIMIT 2000`);
-  const pick = d => ({ id: d.id, t: d.t, a: d.a, y: d.y, series: d.series, no: d.no, genre: d.genre, tags: d.tags || [], ax: d.ax || [], genes: d.genes || [], desc: d.desc || '', unv: d.unv ? 1 : 0 });
+  const pick = d => ({ id: d.id, t: d.t, a: d.a, y: d.y, series: d.series, no: d.no, genre: d.genre, tags: d.tags || [], ax: d.ax || [], genes: d.genes || [], desc: d.desc || '', cu: d.cu || '', unv: d.unv ? 1 : 0 });
   send(res, 200, { books: r.rows.map(x => pick(x.data)).filter(b => b && b.id && b.t) });
 }
 
@@ -379,6 +438,8 @@ async function books(req, res, ip, id) {
     if (limited(ip, 'b', 30)) return send(res, 429, { error: 'slow down' });
     const clean = sanitizeBookPayload(id, await body(req, 8000));
     if (!clean) return send(res, 400, { error: 'bad book' });
+    const cu = await resolvePublisherCover(clean.t, clean.a);
+    if (cu) clean.cu = cu;
     await db.query('INSERT INTO site_books(id, data, ip) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [clean.id, clean, ip]);
     return send(res, 200, { ok: true });
   }
@@ -434,11 +495,12 @@ async function research(req, res, ip) {
   if (tags.length < 2) return send(res, 200, { found: false });
   const ax = (Array.isArray(tagged.ax) ? tagged.ax : []).slice(0, 5).map(n => Math.min(5, Math.max(1, Math.round(+n) || 3)));
   while (ax.length < 5) ax.push(3);
+  const cu = await resolvePublisherCover(found.title, found.author);
   const book = {
     id: `u-${slug(found.title) || 'book'}-${Date.now().toString(36)}`,
     t: String(found.title).slice(0, 200), a: String(found.author || '').slice(0, 200), y: +found.year || null,
     series: String(found.series || '').slice(0, 200) || null, no: +found.number || null, genre: VALID_GENRES.has(found.genre) ? found.genre : 'literary',
-    tags, genes, ax, desc: String(found.description || '').slice(0, 1200), sources: found.sources || [],
+    tags, genes, ax, ...(cu ? { cu } : {}), desc: String(found.description || '').slice(0, 1200), sources: found.sources || [],
     custom: 1, unv: 1, at: Date.now(),
   };
   await db.query('INSERT INTO site_books(id, data, ip) VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING', [book.id, book, ip]);
@@ -672,6 +734,18 @@ const server = http.createServer(async (req, res) => {
         'referrer-policy': 'strict-origin-when-cross-origin',
       });
       return res.end(req.method === 'HEAD' ? undefined : outHtml);
+    }
+    if (path === '/api/cover' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (limited(ip, 'cov', 600)) return send(res, 429, { error: 'rate' });
+      const t = parsedUrl.searchParams.get('t') || '', a = parsedUrl.searchParams.get('a') || '';
+      const resolved = await resolvePublisherCover(t, a);
+      if (!resolved) return send(res, 404, { error: 'no cover' });
+      res.writeHead(302, {
+        location: resolved,
+        'cache-control': 'public, max-age=604800, stale-while-revalidate=2592000',
+        'cross-origin-resource-policy': 'cross-origin',
+      });
+      return res.end();
     }
     if (path === '/api/og' && (req.method === 'GET' || req.method === 'HEAD')) {
       if (limited(ip, 'og', 180)) return send(res, 429, { error: 'rate' });
