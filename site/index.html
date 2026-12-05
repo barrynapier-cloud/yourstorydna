@@ -203,7 +203,7 @@ body[data-step=play] .mark{font-size:0;gap:0}body[data-step=play] .stats{display
 <p class="tag">Find your next favorite read. <em>Based on the Story DNA you love most.</em></p>
 <p class="l2-sub">The stories you love are part of who you are. Discover your Story DNA, grow it with every book, and share it.</p>
 <div class="l2-search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
-<input id="l2q" type="search" placeholder="Search a book, story gene, film, or game" aria-label="Search by book, story gene, film, or game" autocomplete="off" spellcheck="false" aria-controls="l2out">
+<input id="l2q" type="search" placeholder="Search a book, gene, film, or game" aria-label="Search by book, story gene, film, or game" autocomplete="off" spellcheck="false" aria-controls="l2out">
 <div id="l2out" hidden></div></div>
 <div class="l2-cta"><button class="start" data-go="pick">Press start</button><button class="l2-ghost cont" data-act="continue" hidden>Continue</button><button class="l2-ghost" data-intro>&#9654; Trailer</button></div>
 <p class="l2-count" id="l2count"></p>
@@ -972,6 +972,7 @@ function rect() {
 
 // --- screens ---
 function go(s, o = {}) {
+  document.querySelectorAll('.lvl').forEach(n => n.remove());
   step = s; if (o.todo) { todo = o.todo; gi = 0; } if (o.gi != null) gi = o.gi; if (o.after) after = o.after; filter = ''; found = null; drawer = o.drawer || false; sel = null; sending = false;
   if (s === 'play') { S.step = 'play'; live = true; S.save(); setTimeout(heroCheck, 1400); }
   if (s === 'build') { boot0 = 0; bootN = -1; focus = null; } view.x = view.y = 0; view.z = 1;
@@ -1029,8 +1030,8 @@ ${S.user ? '' : `<div class="save"><p><b>Keep this library.</b>Sign in to save i
       .sort((p, q) => q.sc - p.sc);
     h = `<p class="kick">Pick by vibe &amp; mood</p><h1>What mood are you in tonight?</h1><p class="lede">Pick up to three vibes (or tap a mood combo) and we surface the books that feel exactly like that${act().length ? ', blended with your Story DNA' : ''}.</p>
 <div class="sorts" style="margin-top:12px">${VIBE_COMBOS.map(([lbl, vs]) => { const on = vs.length === vibeSel.length && vs.every(x => vibeSel.includes(x)); return `<button class="chip${on ? ' on' : ''}" data-vcombo="${vs.join(',')}" style="--g:${vcol(vs[0])}"><i></i>${esc(lbl)}</button>`; }).join('')}${vibeSel.length ? '<button class="chip" data-vclear="1">Clear mood</button>' : ''}</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px 18px;margin-top:12px">${grps.map(gr => `<div><div style="font:800 10.5px/1 Manrope,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--mute);margin-bottom:5px">${esc(gr)}</div><div class="sorts" style="gap:6px">${VIBES_LIST.filter(g => g[4] === gr).map(g => `<button class="chip${vibeSel.includes(g[0]) ? ' on' : ''}" data-vtog="${g[0]}" title="${esc(g[2])}" style="--g:${VIBE_COL[gr] || '#5CE1FF'};height:32px;padding:0 11px;font-size:13px"><i></i>${esc(g[1])}</button>`).join('')}</div></div>`).join('')}</div>
-<div class="sorts" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><button class="chip${!vibeGenre ? ' on' : ''}" data-vgen="">All genres</button>${GENRE_ON.map(g => `<button class="chip${vibeGenre === g ? ' on' : ''}" data-vgen="${g}">${esc(GENRES[g])}</button>`).join('')}${act().length ? `<button class="chip${vibeDna ? ' on' : ''}" data-vdna="1" style="margin-left:auto;--g:#FF4FD8"><i></i>Blend with my DNA</button>` : ''}</div>
+<details class="vibe-groups"${innerWidth > 760 || vibeFineOpen ? ' open' : ''}><summary>Fine-tune all 23 individual vibes${vibeSel.length ? ` · ${vibeSel.length} active` : ''}</summary><div class="vibe-grid">${grps.map(gr => `<div><div class="vibe-gh">${esc(gr)}</div><div class="sorts" style="gap:6px">${VIBES_LIST.filter(g => g[4] === gr).map(g => `<button class="chip${vibeSel.includes(g[0]) ? ' on' : ''}" data-vtog="${g[0]}" title="${esc(g[2])}" style="--g:${VIBE_COL[gr] || '#5CE1FF'};height:34px;padding:0 12px;font-size:13px"><i></i>${esc(g[1])}</button>`).join('')}</div></div>`).join('')}</div></details>
+<div class="sorts" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><button class="chip${!vibeGenre ? ' on' : ''}" data-vgen="">All genres</button>${GENRE_ON.map(g => `<button class="chip${vibeGenre === g ? ' on' : ''}" data-vgen="${g}">${esc(GENRES[g])}</button>`).join('')}${act().length ? `<button class="chip${vibeDna ? ' on' : ''}" data-vdna="1" style="margin-left:auto;--g:#FF4FD8"><i></i>Blend with my DNA</button>` : ''}</div>
 <p class="note" style="margin:14px 0 4px">${vibeSel.length ? `<b>${scored.length.toLocaleString()}</b> ${scored.length === 1 ? 'book matches' : 'books match'} ${list(vibeSel.map(v => VIBE_MAP[v].name.toLowerCase()))}${vibeGenre ? ' in ' + GENRES[vibeGenre] : ''}.` : `Tap a vibe above to filter ${scored.length.toLocaleString()} unread books by mood.`}</p>
 <div class="frecs">${scored.slice(0, vibeN).map(({ b, hits }) => { const bv = (hits.length ? hits : bookVibes(b)).slice(0, 3), gm = mine(b).slice(0, 2); return `<div class="frec"><span data-slot="${b.id}" data-open="${b.id}"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)}${b.y ? ' · ' + b.y : ''} · ${esc(GENRES[b.genre] || 'Fiction')}</em><p class="dots">${bv.map(v => `<span style="--g:${vcol(v)}">${esc(VIBE_MAP[v].name)}</span>`).join('')}${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p><p>${esc(b.about ? b.about.slice(0, 150) + (b.about.length > 150 ? '...' : '') : why(b))}</p><div class="fbtn">${bacts(b)}</div></div></div>`; }).join('')}</div>
 ${scored.length > vibeN ? `<button class="glass amore" data-act="vibemore" style="margin-top:14px">Show ${Math.min(24, scored.length - vibeN)} more</button>` : ''}
@@ -1040,7 +1041,7 @@ ${scored.length > vibeN ? `<button class="glass amore" data-act="vibemore" style
     h = `<p class="kick">Your next five</p><h1>Five books picked from your Story DNA${n5vibe ? ' · ' + esc(VIBE_MAP[n5vibe].name) + ' mood' : ''}.</h1><p class="lede">${say()} Pick a mood below to steer tonight's five, or swap any book out.</p>
 <div class="sorts" style="margin-top:12px"><button class="chip${!n5vibe ? ' on' : ''}" data-n5v="">Any mood</button>${quickVibes.map(v => `<button class="chip${n5vibe === v ? ' on' : ''}" data-n5v="${v}" style="--g:${vcol(v)}"><i></i>${esc(VIBE_MAP[v].name)}</button>`).join('')}<button class="chip" data-act="vibes">All 23 vibes &rarr;</button></div>
 <ol class="n5">${five.map((b, i) => { const g = mine(b).slice(0, 3), bv = bookVibes(b).slice(0, 2), q = (b.says || []).find(x => x.k !== 'lost' && x.q && x.url); return `<li style="--g:${g[0] ? gcol(g[0]) : 'var(--acc)'}"><i class="n5n">${i + 1}</i><span data-slot="${b.id}" data-open="${b.id}"></span><div><p class="n5k">${i === 0 ? (n5vibe ? VIBE_MAP[n5vibe].name + ' + your DNA' : 'Closest to your DNA') : b.series ? esc(b.series) + (b.no ? ', book ' + b.no : '') : esc(GENRES[b.genre] || 'Standalone')}</p><b>${esc(b.t)}</b><em>${esc(b.a)}${b.y ? ' · ' + b.y : ''}</em>${(bv.length || g.length) ? `<p class="dots">${bv.map(v => `<span style="--g:${vcol(v)}">${esc(VIBE_MAP[v].name)}</span>`).join('')}${g.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}<p>${esc(why(b))}</p>${q ? `<blockquote>${esc(q.q)}<a href="${esc(q.url)}" target="_blank" rel="noopener nofollow">${esc(q.by)} on ${esc(q.src)}</a></blockquote>` : ''}<div class="fbtn"><button class="go sm" data-q="${b.id}">${S.q.includes(b.id) ? 'In your queue' : 'Add to queue'}</button><button class="glass dna" data-dna="${b.id}">Add to my DNA</button><button class="glass" data-read="${b.id}">I\'ve read it</button><button class="glass" data-n5swap="${b.id}">Swap it out</button></div></div></li>`; }).join('')}</ol>
-<div class="foot n5f"><button class="go" data-act="n5all"${allq ? ' disabled' : ''}>${allq ? 'All five are in your queue' : 'Add all five to my queue'}</button><button class="glass" data-act="n5more">Five different ones</button><button class="glass" data-act="n5share">Share my five</button><button class="glass" data-act="next">Back<span class="lg"> to my genome</span></button></div>`; }
+<div class="foot n5f"><button class="go" data-act="n5all"${allq ? ' disabled' : ''}>${allq ? 'All five are in your queue' : 'Add all five to my queue'}</button><button class="glass" data-act="n5more"><span class="lg">Five different ones</span><span class="sm-only">New 5</span></button><button class="glass" data-act="n5share">Share<span class="lg"> my five</span></button><button class="glass" data-act="next">Back<span class="lg"> to my genome</span></button></div>`; }
   else if (step === 'play' && drawer === 'me') { cls = 'big'; h = heroHTML(); }
   else if (step === 'play' && drawer === 'friends') { cls = 'big';
     if (!S.user) h = `<p class="kick">Friends</p><h1>Read with your friends.</h1><p class="lede">Sign in and the engine compares your Story DNA with theirs. It pulls the books they loved that fit you into one list, and lets you send a book to anyone.</p>
@@ -1054,6 +1055,9 @@ ${fr.length ? `<div class="frecs">${fr.map(r => `<div class="frec"><span data-sl
 <div class="flist sm">${pool.length ? pool.map(f => `<div class="fcard">${ava(f, 1)}<div><b>${esc(f.name)}</b><em>${closeWord(affinity(f))}</em><p>Into ${esc(list(f.taste.slice(0, 3).map(t => tl(t).toLowerCase())))}.</p></div><button class="glass" data-friend="${f.id}">Add friend</button></div>`).join('') : '<div class="empty">No one by that name yet. Send them your invite link.</div>'}</div>
 <div class="foot"><button class="go" data-act="friends">Back to my genome</button><span class="note">Sample readers for the preview. Real friends arrive with accounts.</span></div>`; } }
   ui.className = cls; ui.hidden = !h; ui.innerHTML = h ? `<div class="scr">${h}</div>` : '';
+  document.body.classList.toggle('panel-open', !ui.hidden);
+  if (!ui.hidden) document.querySelectorAll('.lvl').forEach(n => n.remove());
+  const vg = ui.querySelector('.vibe-groups'); if (vg) vg.addEventListener('toggle', () => { vibeFineOpen = vg.open; });
   slots(ui);
   if (step === 'pick') { grid(); findUI(); const f = $('find'); f.addEventListener('input', e => { filter = e.target.value; found = null; grid(); findUI(); }); f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findBook(filter); } }); }
   if (step === 'mix') mixUI();
@@ -1126,9 +1130,9 @@ function boot(now) {
 }
 
 // --- input ---
-let grown = [], n5 = [], n5skip = [], n5vibe = '', libTab = 'queue', allQ = '', allSort = 'match', allN = 40, pickGenre = '', allGenre = '', vibeSel = ['vibe_eerie', 'vibe_mysterious'], vibeGenre = '', vibeDna = true, vibeN = 18;
+let grown = [], n5 = [], n5skip = [], n5vibe = '', libTab = 'queue', allQ = '', allSort = 'match', allN = 40, pickGenre = '', allGenre = '', vibeSel = ['vibe_eerie', 'vibe_mysterious'], vibeGenre = '', vibeDna = true, vibeN = 18, vibeFineOpen = false;
 function pick(id) { if (!byId[id]) return; if (S.books.includes(id)) S.books = S.books.filter(k => k !== id); else if (S.books.length < MAXP || live) { S.books.push(id); if (live) { S.off.push(id); grown.push(id); } } else return toast(`${MAXP} is plenty to start. You can add more once the tree is growing.`); grown = grown.filter(k => S.books.includes(k)); S.q = S.q.filter(k => k !== id); S.off = S.off.filter(k => S.books.includes(k)); S.save(); tray(); remodel(); fx.K[0] = .6; }
-function select(id) { sel = id || null; sending = false; side(); if (sel) card.querySelector('.x').focus({ preventScroll: true }); }
+function select(id) { if (id) document.querySelectorAll('.lvl').forEach(n => n.remove()); sel = id || null; sending = false; side(); if (sel) card.querySelector('.x').focus({ preventScroll: true }); }
 function signIn() { S.user = { name: 'You' }; if (!S.friends.length) S.friends = FR.slice().sort((a, b) => affinity(b) - affinity(a)).slice(0, 3).map(f => f.id); S.save(); remodel(); toast('Signed in. Three readers close to your DNA are already here.'); }
 function copy(t, ok) { try { navigator.clipboard.writeText(t).then(() => toast(ok), () => toast(t)); } catch (e) { toast(t); } }
 document.addEventListener('click', e => {
@@ -1188,7 +1192,7 @@ document.addEventListener('click', e => {
   if (d.sendto) { S.sent.push([sel, d.sendto]); S.save(); sending = false; side(); return toast(`Sent ${byId[sel].t} to ${frById[d.sendto].name.split(' ')[0]}.`); }
   if (d.act === 'reset') { S.books = []; S.love = {}; S.v = {}; S.q = []; S.nope = []; S.seen = {}; S.step = ''; S.friends = []; S.sent = []; S.off = []; S.mix = []; S.mixOn = false; focus = null; delete S.user; delete S.hero; live = false; S.save(); N.clear(); return go('land'); }
 });
-const hit = e => { const r = wd.getBoundingClientRect(), px = (e.clientX - r.left - view.x) / view.z, py = (e.clientY - r.top - view.y) / view.z; let best = null; nodes.forEach(n => { if (n.x == null || !n.born || !n.r) return; if (Math.abs(px - n.x) < n.r * 1.15 + 6 && Math.abs(py - n.y) < n.r * 1.6 + 6) best = n; }); return best; };
+const hit = e => { const r = wd.getBoundingClientRect(), px = (e.clientX - r.left - view.x) / view.z, py = (e.clientY - r.top - view.y) / view.z, pad = e.pointerType === 'touch' ? 14 : 6; let best = null, bestD = 1e9; nodes.forEach(n => { if (n.x == null || !n.born || !n.r) return; const dx = px - n.x, dy = py - n.y; if (Math.abs(dx) < n.r * 1.15 + pad && Math.abs(dy) < n.r * 1.6 + pad) { const d = Math.hypot(dx, dy); if (d < bestD) { bestD = d; best = n; } } }); return best; };
 // drag to move the tree, wheel or pinch to zoom
 const PT = new Map(); let drag = null, moved = false, pinch = 0;
 wd.addEventListener('pointerdown', e => { if (step !== 'play') return; PT.set(e.pointerId, [e.clientX, e.clientY]); try { wd.setPointerCapture(e.pointerId); } catch (x) {} moved = false; drag = PT.size === 1 ? [e.clientX, e.clientY, view.x, view.y] : null; if (PT.size === 2) { const p = [...PT.values()]; pinch = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); } });
@@ -2359,14 +2363,15 @@ function cdRedraw(msg) {
 }
 // What changed since we last looked: a level, a rarity, or new mods.
 function heroCheck() {
-  if (!S.books.length || drawer) return; const c = cdModel(), old = S.hero, snap = { lv: c.lv, ri: c.ri, mods: c.mods.map(o => o.key), title: c.title }; S.hero = snap; S.save();
+  if (!S.books.length || drawer || sel || step !== 'play') return; const c = cdModel(), old = S.hero, snap = { lv: c.lv, ri: c.ri, mods: c.mods.map(o => o.key), title: c.title }; S.hero = snap; S.save();
   const fresh = old ? c.mods.filter(o => !old.mods.includes(o.key)) : [], up = old && c.lv > old.lv, rup = old && c.ri > (old.ri || 0), born = !old;
   if (!born && !up && !fresh.length && old.title === c.title) return;
   if (!S.me) { if (born) toast('Your reader card is waiting. Open Character to make it.'); return; }
   document.querySelectorAll('.lvl').forEach(n => n.remove()); const d = document.createElement('div'); d.className = 'lvl cdlvl'; d.setAttribute('role', 'status');
   const head = rup ? `Card upgraded to ${c.rar[1]}` : up ? `Level ${c.lv}` : fresh.length ? 'New mod unlocked' : born ? 'Your card is live' : 'Your title changed';
   d.innerHTML = `<div class="cdlvl-c">${cdCard(c, { cls: 'mini', flip: false })}</div><div><small>${head}</small><b>${esc(c.title)}</b><span>${fresh.length ? 'Unlocked ' + esc(list(fresh.slice(0, 3).map(o => o.name))) + '. Equip it on your card.' : rup ? esc(c.rar[3]) : `${esc(c.rar[1])} card · ${c.xp} XP`}</span></div><button class="glass" data-act="me">See it</button>`;
-  document.body.append(d); setTimeout(() => d.classList.add('bye'), 7000); setTimeout(() => d.remove(), 7700);
+  d.addEventListener('click', e => { if (!e.target.closest('button')) d.remove(); });
+  document.body.append(d); setTimeout(() => d.classList.add('bye'), 6000); setTimeout(() => d.remove(), 6700);
 }
 
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -2744,6 +2749,61 @@ document.head.insertAdjacentHTML('beforeend', `<style>#shr{position:fixed;inset:
 .shw{min-height:0;height:100%;display:grid;place-items:center;width:100%;overflow:hidden}#shr canvas{display:block;max-width:min(100%,520px);max-height:min(68dvh,calc(100dvh - 172px));height:auto;width:auto;aspect-ratio:4/5;border-radius:16px;box-shadow:0 0 0 1px #ffffff26,0 30px 90px #000,0 0 120px #5ce1ff33;animation:shrpop .38s var(--ease-out) both}
 .shb{text-align:center;color:#fff;max-width:720px;flex:none}.shb p{margin:0 0 10px;font-size:14.5px;color:#ffffffc7}.shb p b{color:#fff}.shb div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.shb button{min-height:44px;height:44px;padding:0 18px}
 @keyframes shrin{from{opacity:0}}@keyframes shrpop{from{opacity:0;transform:translateY(18px) scale(.95)}}@media (prefers-reduced-motion:reduce){#shr,#shr canvas{animation:none}}</style>`);
+
+document.head.insertAdjacentHTML('beforeend', `<style>
+/* ---- v35 mobile thumb-zone, swipe rails & first-screen polish ---- */
+button,a,[role=button],summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.vibe-groups{margin-top:10px}.vibe-groups>summary{list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #ffffff29;background:#ffffff0b;color:var(--ink);font:700 13px/1 Manrope,sans-serif;cursor:pointer;user-select:none}
+.vibe-groups>summary::-webkit-details-marker{display:none}.vibe-groups>summary::after{content:"+";color:var(--acc);font:800 16px/1 Manrope,sans-serif}
+.vibe-groups[open]>summary{border-color:var(--acc);margin-bottom:10px}.vibe-groups[open]>summary::after{content:"\\2212"}
+.vibe-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px 18px}
+.vibe-gh{font:800 10.5px/1 Manrope,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--mute);margin-bottom:5px}
+@media (min-width:761px){.vibe-groups>summary{display:none}.vibe-groups{margin-top:12px}}
+#land.v3 .bar button{min-height:40px;padding:8px 16px;display:inline-flex;align-items:center}
+.fx-more{min-height:40px;padding:8px 6px;display:inline-flex;align-items:center;justify-content:center}
+@media (max-width:940px){
+  .sx>*,.l2-sx>*{opacity:1!important;transform:none!important}
+  #card{left:0;right:0;top:auto;bottom:0;width:auto;max-height:80dvh;padding:14px 18px max(18px,env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0;border-inline:0;border-bottom:0}
+}
+@media (max-width:768px){
+  input,textarea,select{font-size:16px!important}
+}
+@media (max-width:760px){
+  #panel.big{left:0;right:0;top:var(--hud-h,48px);bottom:0;border-radius:20px 20px 0 0;border-inline:0;border-bottom:0;padding:14px 16px max(14px,env(safe-area-inset-bottom,0px))}
+  #panel h1{font-size:clamp(20px,5.6vw,26px);margin-top:4px;line-height:1.12}
+  #panel .lede{font-size:14px;line-height:1.38;margin-top:5px}
+  #panel .lede.sm{font-size:13.5px;margin-top:6px}
+  .findrow{margin-top:10px;gap:8px;flex:none}
+  .find{height:46px;padding:0 14px}
+  .scr:not(:has(.gbox,.mix)){flex:1 0 auto;min-height:auto}
+  #panel .sorts,.vibe-groups,.tabs{flex:none}
+  #panel .sorts{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-inline:-16px;padding:2px 16px 6px;scroll-padding-inline:16px}
+  #panel .sorts::-webkit-scrollbar{display:none}
+  #panel .sorts .chip{height:38px;min-height:38px;padding:0 13px;font-size:13px;flex:none}
+  .n5n{z-index:5!important}
+  .gbox{margin-top:10px}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:2px}
+  .frecs{margin-top:12px;gap:10px}
+  .frec{padding:11px;gap:12px}
+  .n5{margin-top:12px;gap:10px}
+  .foot{bottom:calc(-1 * max(14px,env(safe-area-inset-bottom,0px)));margin:12px -16px calc(-1 * max(14px,env(safe-area-inset-bottom,0px)));padding:10px 16px max(12px,env(safe-area-inset-bottom,0px));gap:8px}
+  .n5f .sm-only{display:inline}
+}
+@media (max-width:680px){
+  .cdlvl{top:calc(var(--hud-h,48px) + 8px)!important;bottom:auto!important;left:10px!important;right:10px!important;max-width:none!important;width:auto!important;padding:9px 12px!important}
+  #hud .hud-seg .seg-b{height:36px;padding:0 8px;font-size:11.5px}
+  #hud .glass.sm-p{height:36px;min-height:36px;padding:0 8px;font-size:11.5px}
+}
+@media (max-width:480px){
+  #l2q{height:52px;padding:0 14px 0 42px;font-size:16px}
+  .l2-search>svg{left:14px;top:15px;width:20px;height:20px}
+  #land.v3 .tag{font-size:18px;margin-top:10px}
+  .l2-sub{font-size:14.5px;line-height:1.42;margin-top:8px}
+  .l2-search{margin-top:14px}
+  .l2-cta{margin-top:14px;gap:10px}
+  #land.v3 .start,.l2-ghost{height:52px}
+}
+</style>`);
 
 window.SDNA = {
   get B() { return B; }, get byId() { return byId; }, get TAGS() { return TAGS; }, get GENRES() { return GENRES; }, get AXES() { return AXES; }, get GENES() { return GENES; }, get VIBES_LIST() { return VIBES_LIST; }, get VIBE_MAP() { return VIBE_MAP; }, get VIBE_COMBOS() { return VIBE_COMBOS; }, get S() { return S; }, get CD() { return CD; },

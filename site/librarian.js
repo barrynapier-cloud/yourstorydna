@@ -6,10 +6,10 @@
   const API = (window.STORYDNA_API || '/api') + '/chat';
   const KEY = 'sdna-librarian-v1';
   const SUGGEST = [
-    'Something like Project Hail Mary',
-    'Why do people love Dune?',
-    'Compare Hyperion and Dune',
-    'A bleak book set on a generation ship',
+    'Something eerie and atmospheric for tonight',
+    'Books that feel like True Detective or Gone Girl',
+    'Compare Hyperion and The Name of the Wind',
+    'A fast-paced heist or found-family adventure',
   ];
   let msgs = [], books = {}, busy = false, open = false, built = false, root, log, input, sendBtn;
   try { const s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (s) { msgs = s.msgs || []; books = s.books || {}; } } catch {}
@@ -30,7 +30,7 @@
 #sdna-lib .lb-head b{font:800 14px/1.2 var(--L-hf);letter-spacing:.14em;text-transform:uppercase}
 #sdna-lib .lb-head small{display:block;color:var(--L-mute);font-size:12px;letter-spacing:.02em;margin-top:3px}
 #sdna-lib .lb-head .sp{flex:1}
-#sdna-lib .lb-ic{width:36px;height:36px;border-radius:10px;border:1px solid var(--L-line);background:transparent;color:var(--L-mute);cursor:pointer;font:600 18px/1 Manrope,sans-serif;display:grid;place-items:center}
+#sdna-lib .lb-ic{width:42px;height:42px;border-radius:11px;border:1px solid var(--L-line);background:transparent;color:var(--L-mute);cursor:pointer;font:600 18px/1 Manrope,sans-serif;display:grid;place-items:center}
 #sdna-lib .lb-ic:hover{color:var(--L-ink);border-color:var(--L-acc)}
 #sdna-lib .lb-log{flex:1;overflow-y:auto;padding:16px 16px 6px;display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}
 #sdna-lib .lb-m{max-width:92%;padding:11px 14px;border-radius:16px;white-space:normal;word-wrap:break-word}
@@ -61,8 +61,8 @@
 #sdna-lib .lb-dots i{width:7px;height:7px;border-radius:50%;background:var(--L-acc);animation:lbDot 1.1s infinite ease-in-out}
 #sdna-lib .lb-dots i:nth-child(2){animation-delay:.15s}#sdna-lib .lb-dots i:nth-child(3){animation-delay:.3s}
 @keyframes lbDot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:none}}
-#sdna-lib form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--L-line)}
-#sdna-lib textarea{flex:1;resize:none;height:46px;max-height:120px;border-radius:14px;border:1px solid var(--L-line);background:color-mix(in srgb,var(--L-bg) 70%,transparent);color:var(--L-ink);padding:12px 14px;font:15px/1.4 Manrope,system-ui,sans-serif;outline:none}
+#sdna-lib form{display:flex;gap:8px;padding:12px 12px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--L-line)}
+#sdna-lib textarea{flex:1;resize:none;height:46px;max-height:120px;border-radius:14px;border:1px solid var(--L-line);background:color-mix(in srgb,var(--L-bg) 70%,transparent);color:var(--L-ink);padding:12px 14px;font:16px/1.4 Manrope,system-ui,sans-serif;outline:none}
 #sdna-lib textarea:focus{border-color:var(--L-acc)}
 #sdna-lib textarea::placeholder{color:var(--L-mute)}
 #sdna-lib .lb-go{flex:0 0 46px;height:46px;border:0;border-radius:14px;background:var(--L-acc);color:var(--acc-ink,#03040C);font:900 18px/1 Manrope,sans-serif;cursor:pointer}
@@ -87,7 +87,7 @@
     if (list) out.push(`</${list.t}>`);
     return out.join('');
   }
-  const cover = b => b.cv ? `https://covers.openlibrary.org/b/id/${encodeURIComponent(b.cv)}-M.jpg` : '';
+  const cover = b => b.cu || (b.cv ? `https://covers.openlibrary.org/b/id/${encodeURIComponent(b.cv)}-M.jpg` : `/api/cover?t=${encodeURIComponent(b.t || '')}&a=${encodeURIComponent(b.a || '')}`);
   function card(b) {
     const img = cover(b);
     return `<button class="lb-b" data-id="${esc(b.id)}" title="${esc(b.t)}"><div class="lb-cv">${img ? `<img src="${img}" alt="${esc(b.t)}" loading="lazy" onerror="this.nextElementSibling.textContent=this.alt;this.remove()">` : ''}<span>${img ? '' : esc(b.t)}</span></div><b>${esc(b.t)}</b><em>${esc(b.a || '')}${b.y ? ' · ' + b.y : ''}</em>${b.g && b.g.length ? `<div class="lb-g">${b.g.slice(0, 2).map(g => `<i>${esc(g)}</i>`).join('')}</div>` : ''}</button>`;
@@ -96,7 +96,7 @@
   function render() {
     if (!built) return;
     if (!msgs.length) {
-      log.innerHTML = `<div class="lb-hi"><h3>Ask the Librarian</h3><p>Talk about any sci-fi book in the library. Ask why you loved one, what two books share, or what to read next. Answers come from our Story DNA database.</p><div class="lb-sug">${SUGGEST.map(s => `<button type="button">${esc(s)}</button>`).join('')}</div></div>`;
+      log.innerHTML = `<div class="lb-hi"><h3>Ask the Librarian</h3><p>Talk about any book across sci-fi, fantasy, thriller, horror, literary, and historical fiction. Ask what fits your mood tonight, what two books share, or what to read next.</p><div class="lb-sug">${SUGGEST.map(s => `<button type="button">${esc(s)}</button>`).join('')}</div></div>`;
       return;
     }
     log.innerHTML = msgs.map(m => {

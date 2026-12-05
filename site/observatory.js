@@ -64,36 +64,39 @@
   ];
 
   const css = `
-#sdna-lib .lb-fab{bottom:max(16px,env(safe-area-inset-bottom,0px))!important;height:44px!important;padding:0 16px 0 11px!important;font-size:11px!important;background:#070A1Ce8!important;border-color:#ffffff24!important;box-shadow:0 12px 34px #000b!important}
+#sdna-lib .lb-fab{bottom:max(16px,env(safe-area-inset-bottom,0px))!important;height:44px!important;padding:0 16px 0 11px!important;font-size:11px!important;background:#070A1Ce8!important;border-color:#ffffff24!important;box-shadow:0 12px 34px #000b!important;transition:opacity .18s,transform .2s!important}
 body[data-step=land] #sdna-lib .lb-fab{bottom:max(62px,calc(env(safe-area-inset-bottom,0px) + 56px))!important}
-body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
+body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #sdna-lib .lb-fab,body.gw-on #sdna-lib .lb-fab,html.lo-on #sdna-lib .lb-fab{opacity:0!important;pointer-events:none!important}
 @media (max-width:760px){body[data-step=play] #sdna-lib .lb-fab{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 52px)!important}}
+@media (max-width:680px){#sdna-lib .lb-fab{width:46px!important;height:46px!important;padding:0!important;border-radius:50%!important;justify-content:center!important;font-size:0!important;gap:0!important;right:max(12px,env(safe-area-inset-right,0px))!important}}
 
 .l2-quick{margin:12px auto 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;max-width:600px}
-.l2-qbtn{font:700 12.5px/1 Manrope,sans-serif;color:#D5DEF6;background:#0A0E22cc;border:1px solid #9FB4FF40;border-radius:999px;height:36px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:border-color .18s,background .18s,color .18s}
+.l2-qbtn{font:700 12.5px/1 Manrope,sans-serif;color:#D5DEF6;background:#0A0E22cc;border:1px solid #9FB4FF40;border-radius:999px;height:38px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:border-color .18s,background .18s,color .18s}
+@media (max-width:560px){.l2-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:400px}.l2-qbtn{height:42px;justify-content:center;padding:0 10px;font-size:12.5px}}
 .l2-qbtn:hover{border-color:#5CE1FF;color:#fff;background:#5CE1FF1c}
-.l2-qbtn i{width:7px;height:7px;border-radius:50%;background:#5CE1FF;display:inline-block}
+.l2-qbtn i{width:7px;height:7px;border-radius:50%;background:#5CE1FF;display:inline-block;flex:none}
 .l2-qbtn.pk i{background:#FF7AC6}.l2-qbtn.ok i{background:#7CE6B8}.l2-qbtn.vb i{background:#FFC857}
 
 .obv-back{position:fixed;inset:0;z-index:1100;background:#03050ef2;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top,0px)) 14px max(14px,env(safe-area-inset-bottom,0px));overflow:auto;animation:obvIn .2s cubic-bezier(.22,1,.36,1) both}
 @keyframes obvIn{from{opacity:0;transform:scale(.985)}}
-.obv-box{width:min(760px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:#080C1F;border:1px solid #ffffff28;border-radius:22px;padding:clamp(18px,3vw,30px);box-shadow:0 30px 90px #000e;color:#F2F6FF;font:15px/1.5 Manrope,system-ui,sans-serif;position:relative}
+.obv-box{width:min(760px,100%);max-height:calc(100dvh - 32px);overflow:auto;-webkit-overflow-scrolling:touch;background:#080C1F;border:1px solid #ffffff28;border-radius:22px;padding:clamp(18px,3vw,30px);box-shadow:0 30px 90px #000e;color:#F2F6FF;font:15px/1.5 Manrope,system-ui,sans-serif;position:relative}
+.obv-grab{display:none;width:40px;height:4px;border-radius:99px;background:#ffffff38;margin:-4px auto 10px}
 .obv-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .obv-kick{font:800 11px/1 Manrope,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#5CE1FF;margin:0}
 .obv-box h2{font:800 clamp(21px,2.5vw,30px)/1.12 Unbounded,sans-serif;margin:4px 0 0;color:#fff}
-.obv-x{width:40px;height:40px;border-radius:999px;border:1px solid #ffffff26;background:#ffffff0c;color:#fff;font:700 18px/1 Manrope,sans-serif;cursor:pointer;display:grid;place-items:center;flex:none}
+.obv-x{width:42px;height:42px;border-radius:999px;border:1px solid #ffffff26;background:#ffffff0c;color:#fff;font:700 18px/1 Manrope,sans-serif;cursor:pointer;display:grid;place-items:center;flex:none}
 .obv-x:hover{border-color:#5CE1FF}
-.obv-tabs{display:flex;gap:6px;background:#ffffff08;border:1px solid #ffffff18;border-radius:14px;padding:4px;margin-bottom:18px;overflow-x:auto}
+.obv-tabs{display:flex;gap:6px;background:#ffffff08;border:1px solid #ffffff18;border-radius:14px;padding:4px;margin-bottom:18px;overflow-x:auto;scrollbar-width:none}.obv-tabs::-webkit-scrollbar{display:none}
 .obv-tab{flex:1;min-width:max-content;height:38px;padding:0 14px;border-radius:10px;border:0;background:none;color:#AEB9DA;font:700 13.5px Manrope,sans-serif;cursor:pointer;transition:background .16s,color .16s}
 .obv-tab.on{background:#5CE1FF;color:#040610;font-weight:800}
 .obv-inp{display:flex;gap:8px;flex-wrap:wrap}
-.obv-inp input{flex:1 1 240px;height:48px;border-radius:12px;border:1.5px solid #ffffff28;background:#040610;color:#fff;padding:0 16px;font:600 15.5px Manrope,sans-serif;outline:none}
+.obv-inp input{flex:1 1 200px;height:48px;border-radius:12px;border:1.5px solid #ffffff28;background:#040610;color:#fff;padding:0 16px;font:600 16px Manrope,sans-serif;outline:none}
 .obv-inp input:focus{border-color:#5CE1FF}
 .obv-pri{height:48px;padding:0 22px;border-radius:12px;border:0;background:#5CE1FF;color:#040610;font:800 14.5px Unbounded,sans-serif;cursor:pointer;white-space:nowrap}
 .obv-pri:hover{background:#fff}
 .obv-pri:disabled{opacity:.45;cursor:default}
 .obv-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
-.obv-chip{font:700 12.5px Manrope,sans-serif;color:#D5DEF6;background:#ffffff0a;border:1px solid #ffffff1f;border-radius:999px;padding:7px 13px;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.obv-chip{font:700 12.5px Manrope,sans-serif;color:#D5DEF6;background:#ffffff0a;border:1px solid #ffffff1f;border-radius:999px;min-height:36px;padding:7px 13px;cursor:pointer;display:inline-flex;align-items:center;transition:border-color .15s,background .15s,color .15s}
 .obv-chip:hover,.obv-chip.on{border-color:#5CE1FF;color:#fff;background:#5CE1FF24}
 .obv-drop{border:2px dashed #5CE1FF66;border-radius:16px;padding:26px 18px;text-align:center;background:#5CE1FF08;cursor:pointer;transition:border-color .18s,background .18s;display:block}
 .obv-drop:hover{border-color:#5CE1FF;background:#5CE1FF12}
@@ -109,8 +112,24 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
 .obv-bk .cv-t,.obv-bk .cv-a{display:none}
 .obv-bk b{display:block;font:800 14px/1.22 Manrope,sans-serif;color:#fff;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .obv-bk em{display:block;font-style:normal;font-size:12px;line-height:1.28;color:#AEB9DA;margin-top:2px}
-.obv-bk button{margin-top:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid #5CE1FF66;background:#5CE1FF18;color:#5CE1FF;font:800 11.5px Manrope,sans-serif;cursor:pointer}
+.obv-bk button{margin-top:6px;min-height:36px;height:36px;padding:0 12px;border-radius:9px;border:1px solid #5CE1FF66;background:#5CE1FF18;color:#5CE1FF;font:800 12px Manrope,sans-serif;cursor:pointer}
 .obv-bk button:hover{background:#5CE1FF;color:#040610}
+@media (max-width:680px){
+  .obv-back{align-items:end;padding:0}
+  .obv-box{width:100%;max-height:90dvh;border-radius:22px 22px 0 0;border-inline:0;border-bottom:0;padding:14px 16px max(18px,env(safe-area-inset-bottom,0px))}
+  .obv-grab{display:block}
+  .obv-head{margin-bottom:10px}
+  .obv-box h2{font-size:20px}
+  .obv-tabs{margin-bottom:12px}
+  .obv-tab{height:38px;padding:0 12px;font-size:13px}
+  .obv-chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-inline:-16px;padding:2px 16px 4px;scroll-padding-inline:16px}
+  .obv-chips::-webkit-scrollbar{display:none}
+  .obv-chip{flex:none;white-space:nowrap}
+  .obv-res{margin-top:12px;padding-top:12px}
+  .obv-grid{gap:9px}
+  .obv-pri{width:100%;justify-content:center}
+  .obv-inp .obv-pri{width:auto;padding:0 18px}
+}
 .obv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
 .obv-stat{background:#ffffff08;border:1px solid #ffffff1a;border-radius:12px;padding:12px}
 .obv-stat b{display:block;font:800 24px/1.1 Unbounded,sans-serif;color:#5CE1FF}
@@ -235,6 +254,29 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
     });
   }
 
+  function wireSheetSwipe(box, close) {
+    if (!box) return;
+    let drag = null;
+    box.addEventListener('pointerdown', e => {
+      if (innerWidth > 680 || box.scrollTop > 4 || e.target.closest('button,a,input,label')) return;
+      drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0 };
+    });
+    box.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.dy = Math.max(0, e.clientY - drag.y0);
+      if (drag.dy > 6) box.style.transform = `translateY(${drag.dy * .85}px)`;
+    });
+    const end = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const vel = drag.dy / Math.max(1, performance.now() - drag.t0);
+      box.style.transform = '';
+      if (drag.dy > 96 || (drag.dy > 24 && vel > .35)) close();
+      drag = null;
+    };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
+  }
+
   // ---------- Unified Omnibox Modal (+ Sequence / Movies / Shelf Scan / Goodreads) ----------
   function openOmnibox(initialTab = 'media', initialQuery = '') {
     const app = window.SDNA; if (!app) return;
@@ -243,6 +285,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
     let tab = initialTab;
     const wrap = document.createElement('div'); wrap.className = 'obv-back';
     wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Sequence into your Story DNA">
+      <i class="obv-grab" aria-hidden="true"></i>
       <div class="obv-head"><div><p class="obv-kick">Zero-Cold-Start Sequencer</p><h2>Add to your Story DNA</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
       <div class="obv-tabs" role="tablist">
         <button class="obv-tab" data-tab="vibe" type="button">Pick by Vibe</button>
@@ -256,6 +299,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
     document.body.appendChild(wrap);
     const close = () => wrap.remove();
     wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('.obv-x')) close(); });
+    wireSheetSwipe(wrap.querySelector('.obv-box'), close);
 
     function paintTab() {
       wrap.querySelectorAll('.obv-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -494,12 +538,14 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
 
     const wrap = document.createElement('div'); wrap.className = 'obv-back';
     wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Two-Reader DNA Splice">
+      <i class="obv-grab" aria-hidden="true"></i>
       <div class="obv-head"><div><p class="obv-kick">Multiplayer Story Blend</p><h2>Cross-Breed Story DNA</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
       <div id="spContent"></div>
     </div>`;
     document.body.appendChild(wrap);
     const close = () => wrap.remove();
     wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('.obv-x')) close(); });
+    wireSheetSwipe(wrap.querySelector('.obv-box'), close);
 
     function paint() {
       const myG = app.topGenes().filter(e => e[1] >= 1).slice(0, 6).map(e => e[0]);
@@ -527,10 +573,10 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
 
       const host = wrap.querySelector('#spContent');
       host.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px">
-          <span style="font-size:13px;color:#AEB9DA">Compare with:</span>
+        <div class="obv-chips" style="margin:0 0 14px;align-items:center">
+          <span style="font-size:13px;color:#AEB9DA;flex:none">Compare with:</span>
           ${SPLICE_PRESETS.map((p, idx) => `<button type="button" class="obv-chip" data-sp="${idx}" style="${partner.name === p.name ? 'border-color:#5CE1FF;color:#fff;background:#5CE1FF22' : ''}">${esc(p.name)} (${esc(p.cls)})</button>`).join('')}
-          <button type="button" class="obv-pri" id="spShareBtn" style="margin-left:auto;height:36px;padding:0 14px;font-size:12px">Copy My Splice Link</button>
+          <button type="button" class="obv-pri" id="spShareBtn" style="margin-left:auto;height:38px;width:auto;padding:0 14px;font-size:12px;flex:none">Copy My Splice Link</button>
         </div>
         <div class="sp-stage">
           <canvas id="spHelix" aria-hidden="true"></canvas>
