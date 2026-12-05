@@ -67,7 +67,22 @@ try {
   assert.equal(hRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   const hJson = await hRes.json();
   assert.equal(hJson.ok, true);
-  assert.ok(hJson.librarian && hJson.librarian.books >= 700, 'Expected Librarian index >= 700 books in /api/health');
+  assert.ok(hJson.librarian && hJson.librarian.books >= 2500, `Expected Librarian index >= 2500 books, got ${hJson.librarian?.books}`);
+  assert.ok(hJson.librarian && hJson.librarian.genes >= 520, `Expected Librarian index >= 520 genes, got ${hJson.librarian?.genes}`);
+
+  // Check dynamic 1200x630 PNG OG preview card endpoint + dynamic share HTML meta injection
+  const ogRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/og?splice=Barry~Void%20Seer~hyperion~deep_time,cyberpunk`);
+  assert.equal(ogRes.status, 200);
+  assert.equal(ogRes.headers.get('content-type'), 'image/png');
+  assert.equal(ogRes.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  const ogBuf = Buffer.from(await ogRes.arrayBuffer());
+  assert.ok(ogBuf.length > 20000 && ogBuf[0] === 0x89 && ogBuf[1] === 0x50 && ogBuf[2] === 0x4e && ogBuf[3] === 0x47, 'Invalid PNG magic bytes from /api/og');
+
+  const shRes = await fetch(`http://127.0.0.1:${TEST_PORT}/?splice=Barry~Void%20Seer~hyperion~deep_time,cyberpunk`);
+  assert.equal(shRes.status, 200);
+  const shHtml = await shRes.text();
+  assert.ok(shHtml.includes('Splice your Story DNA with Barry (Void Seer)'), 'Missing dynamic OG title on /?splice=');
+  assert.ok(shHtml.includes('https://yourstorydna.com/api/og?splice='), 'Missing dynamic og:image URL on /?splice=');
 
   // Check CSRF rejection on /api/media-dna and /api/chat
   for (const ep of ['/api/sample', '/api/media-dna', '/api/chat', '/api/scan-shelf']) {

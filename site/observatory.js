@@ -40,6 +40,20 @@
     { k: ['everything everywhere', 'eeaao'], title: 'Everything Everywhere All at Once (Film)', tags: ['time_loop_or_travel', 'humor', 'combat_heavy', 'literary'], bridge: 'Maximalist multiverse chaos anchored by fierce, funny family heart.' },
     { k: ['starfield', 'no mans sky', 'elite dangerous'], title: 'No Man\'s Sky / Starfield (Game)', tags: ['space_opera', 'ancient_alien', 'lost_tech', 'first_contact'], bridge: 'Charting lonely frontiers, strange worlds, and artifacts left at the center of the galaxy.' },
     { k: ['warhammer', '40k', 'helldivers'], title: 'Warhammer 40K / Helldivers', tags: ['military_sf', 'power_armor', 'combat_heavy', 'cosmic_horror'], bridge: 'Relentless drop-pod warfare, power armor, and galactic-scale fanaticism.' },
+    { k: ['true detective', 'mindhunter', 'zodiac', 'seven'], title: 'True Detective / Seven', tags: ['noir_detective', 'psychological', 'folk_horror', 'literary'], bridge: 'Obsessive investigators pulled into small-town secrets, occult rot, and bleak philosophical weight.' },
+    { k: ['knives out', 'glass onion', 'only murders', 'poker face', 'sherlock'], title: 'Knives Out / Whodunit', tags: ['mystery_puzzle', 'humor', 'satire', 'family_saga'], bridge: 'Razor-sharp clue boxes, eccentric suspects, inheritance schemes, and a detective one step ahead.' },
+    { k: ['silence of the lambs', 'hannibal', 'prisoners'], title: 'The Silence of the Lambs', tags: ['psychological', 'noir_detective', 'crime_underworld', 'gothic'], bridge: 'Cat-and-mouse psychological tension where catching a monster requires letting another inside your head.' },
+    { k: ['succession', 'industry', 'billion'], title: 'Succession (TV)', tags: ['family_saga', 'court_intrigue', 'satire', 'psychological'], bridge: 'Dynastic knives out in gilded rooms, dark comedy, and damaged heirs fighting for the crown.' },
+    { k: ['elden ring', 'dark souls', 'bloodborne'], title: 'Elden Ring / Bloodborne (Game)', tags: ['grimdark', 'mythic', 'dark_magic', 'cosmic_horror'], bridge: 'Shattered gods, decaying kingdoms, cryptic deep lore, and towering mythic bosses.' },
+    { k: ['baldurs gate', 'bg3', 'critical role', 'dungeons and dragons', 'witcher'], title: "Baldur's Gate 3 / The Witcher", tags: ['epic_fantasy', 'crew_ensemble', 'dark_magic', 'humor'], bridge: 'A sharp-tongued found-family party, moral grey zones, ancient bargains, and monster-hunting quests.' },
+    { k: ['game of thrones', 'house of the dragon'], title: 'Game of Thrones / House of the Dragon', tags: ['epic_fantasy', 'court_intrigue', 'dragons', 'grimdark'], bridge: 'Rival noble houses, ruthless political chess, dragons, and nobody safe from the consequences.' },
+    { k: ['hereditary', 'midsommar', 'the witch', 'nosferatu'], title: 'Hereditary / Midsommar (Film)', tags: ['folk_horror', 'gothic', 'psychological', 'family_saga'], bridge: 'Grief curdling into dread through family curses, sun-drenched or candlelit rituals, and uncanny terror.' },
+    { k: ['shogun', 'last kingdom', 'gladiator'], title: 'Shogun (TV)', tags: ['historical_epic', 'court_intrigue', 'combat_heavy', 'philosophical'], bridge: 'Immersive historical statecraft, clash of empires, honor codes, and high-stakes survival.' },
+    { k: ['tinker tailor', 'slow horses', 'bourne', 'homeland', 'americans'], title: 'Slow Horses / Tinker Tailor', tags: ['espionage', 'mystery_puzzle', 'noir_detective', 'humor'], bridge: 'Cold-eyed tradecraft, burnt-out spies, double agents, and labyrinthine intelligence betrayals.' },
+    { k: ['red dead', 'rdr2', 'deadwood', 'no country', 'sicario'], title: 'Red Dead Redemption 2 / No Country', tags: ['crime_underworld', 'historical_epic', 'survival', 'revenge'], bridge: 'Outlaws at the end of an era, frontier violence, loyalty fracturing, and fate closing in.' },
+    { k: ['twin peaks', 'alan wake', 'mulholland drive'], title: 'Twin Peaks / Alan Wake', tags: ['urban_weird', 'mystery_puzzle', 'folk_horror', 'psychological'], bridge: 'Small-town coffee and pines hiding surreal dream logic and a dark presence in the woods.' },
+    { k: ['parasite', 'white lotus', 'saltburn'], title: 'Parasite / Saltburn (Film)', tags: ['satire', 'psychological', 'dystopia_caste', 'crime_underworld'], bridge: 'Razor-edged class infiltration, dark social satire, and a house full of secrets.' },
+    { k: ['oppenheimer', 'chernobyl'], title: 'Oppenheimer / Chernobyl', tags: ['historical_epic', 'philosophical', 'psychological', 'survival'], bridge: 'Brilliant minds racing history, institutional cover-ups, and the moral cost of world-altering power.' },
   ];
 
   // Sample Splice Archetypes so anyone can test DNA Splice in 1 tap before inviting a real friend
@@ -248,7 +262,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
       if (tab === 'media') {
         body.innerHTML = `<p style="margin:0 0 12px;color:#AEB9DA">Name 1 to 3 movies, TV shows, anime, or games you loved. We map their story genes and find the books built from the same DNA.</p>
           <form class="obv-inp" id="obvMediaForm"><input id="obvMediaQ" type="text" placeholder="e.g. Severance, Interstellar, Outer Wilds" value="${esc(initialQuery)}" autocomplete="off"><button class="obv-pri" type="submit">Sequence</button></form>
-          <div class="obv-chips">${['Severance + Dark', 'Interstellar + Arrival', 'Cyberpunk 2077 + Blade Runner', 'Outer Wilds + Subnautica', 'The Expanse + Andor', 'Disco Elysium'].map(s => `<button type="button" class="obv-chip" data-preset="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+          <div class="obv-chips">${['Severance + Dark', 'True Detective + Knives Out', 'Elden Ring + Witcher', 'Shogun + Succession', 'Interstellar + Arrival', 'Hereditary + Twin Peaks'].map(s => `<button type="button" class="obv-chip" data-preset="${esc(s)}">${esc(s)}</button>`).join('')}</div>
           <div id="obvOut"></div>`;
         const inp = body.querySelector('#obvMediaQ'), out = body.querySelector('#obvOut');
         const runMedia = async q => {
@@ -304,7 +318,7 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
         if (initialQuery) runMedia(initialQuery); else setTimeout(() => inp.focus(), 30);
       } else if (tab === 'csv') {
         body.innerHTML = `<p style="margin:0 0 12px;color:#AEB9DA">Drop your Goodreads (<i>My Books &rarr; Import and export</i>) or StoryGraph CSV export. Runs privately in your browser in milliseconds.</p>
-          <label class="obv-drop"><input type="file" accept=".csv,text/csv" id="obvCsvFile"><b>Drop Goodreads or StoryGraph CSV</b><span>Matches every sci-fi book you have read and queues your To-Read shelf</span></label>
+          <label class="obv-drop"><input type="file" accept=".csv,text/csv" id="obvCsvFile"><b>Drop Goodreads or StoryGraph CSV</b><span>Matches every book you have read across 2,700+ sci-fi, fantasy, thriller, horror, literary &amp; historical titles</span></label>
           <div id="obvCsvOut"></div>`;
         body.querySelector('#obvCsvFile').onchange = async e => {
           const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -323,11 +337,11 @@ body.card-open #sdna-lib .lb-fab{opacity:0;pointer-events:none}
           out.innerHTML = `<div class="obv-res">
             <div class="obv-stats">
               <div class="obv-stat"><b>${res.totalRows}</b><span>rows in ${esc(res.source)} CSV</span></div>
-              <div class="obv-stat"><b>${res.readMatches.length}</b><span>matched sci-fi reads</span></div>
+              <div class="obv-stat"><b>${res.readMatches.length}</b><span>matched reads</span></div>
               <div class="obv-stat"><b>${res.queueMatches.length}</b><span>matched To-Read queue</span></div>
             </div>
             ${topG.length ? `<div class="obv-bridge"><b>Your Lifetime Dominant Genes</b><span>${topG.map(e => app.tl(e[0])).join(' · ')}</span></div>` : ''}
-            ${res.readMatches.length || res.queueMatches.length ? `<button type="button" class="obv-pri" id="obvCommitCsv">Import all into my Story DNA</button>` : `<p style="color:#AEB9DA">None of those titles matched the current sci-fi shelf yet.</p>`}
+            ${res.readMatches.length || res.queueMatches.length ? `<button type="button" class="obv-pri" id="obvCommitCsv">Import all into my Story DNA</button>` : `<p style="color:#AEB9DA">None of those titles matched the catalog yet.</p>`}
           </div>`;
           const commit = out.querySelector('#obvCommitCsv');
           if (commit) commit.onclick = () => {

@@ -2,5 +2,8 @@
   "name": "yourstorydna-api",
   "private": true,
   "type": "module",
-  "dependencies": { "pg": "^8.13.1" }
+  "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2",
+    "pg": "^8.13.1"
+  }
 }
