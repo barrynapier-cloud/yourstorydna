@@ -11,7 +11,13 @@
     'Compare Hyperion and The Name of the Wind',
     'A fast-paced heist or found-family adventure',
   ];
-  let msgs = [], books = {}, busy = false, open = false, built = false, root, log, input, sendBtn;
+  const SUGGEST_DNA = [
+    'Pick my next read based on my Story DNA',
+    'Something darker and stranger than my usual shelf',
+    'A fast-paced page-turner I have not read yet',
+    'What hidden thread connects the books I love?',
+  ];
+  let msgs = [], books = {}, busy = false, statusMsg = '', streamDraft = '', open = false, built = false, root, log, input, sendBtn, syncBadge;
   try { const s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (s) { msgs = s.msgs || []; books = s.books || {}; } } catch {}
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ msgs: msgs.slice(-30), books })); } catch {} };
 
@@ -29,6 +35,9 @@
 #sdna-lib .lb-head{display:flex;align-items:center;gap:12px;padding:16px 16px 14px 18px;border-bottom:1px solid var(--L-line)}
 #sdna-lib .lb-head b{font:800 14px/1.2 var(--L-hf);letter-spacing:.14em;text-transform:uppercase}
 #sdna-lib .lb-head small{display:block;color:var(--L-mute);font-size:12px;letter-spacing:.02em;margin-top:3px}
+#sdna-lib .lb-dna{display:inline-flex;align-items:center;gap:5px;margin-top:5px;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--L-acc) 14%,transparent);border:1px solid color-mix(in srgb,var(--L-acc) 45%,transparent);font:700 10.5px/1 Manrope,sans-serif;color:var(--L-acc)}
+#sdna-lib .lb-dna:empty{display:none}
+#sdna-lib .lb-dna i{width:6px;height:6px;border-radius:50%;background:var(--L-acc);box-shadow:0 0 8px var(--L-acc)}
 #sdna-lib .lb-head .sp{flex:1}
 #sdna-lib .lb-ic{width:42px;height:42px;border-radius:11px;border:1px solid var(--L-line);background:transparent;color:var(--L-mute);cursor:pointer;font:600 18px/1 Manrope,sans-serif;display:grid;place-items:center}
 #sdna-lib .lb-ic:hover{color:var(--L-ink);border-color:var(--L-acc)}
@@ -41,16 +50,20 @@
 #sdna-lib .lb-a strong{color:var(--L-ink)}
 #sdna-lib .lb-t{color:var(--L-acc);font-weight:700;cursor:pointer;text-decoration:none;border-bottom:1px dotted currentColor}
 #sdna-lib .lb-err{align-self:center;color:var(--L-mute);font-size:13px;text-align:center;padding:4px 10px}
-#sdna-lib .lb-books{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;margin-top:2px;scrollbar-width:thin}
-#sdna-lib .lb-b{flex:0 0 112px;text-align:left;background:transparent;border:0;padding:0;color:var(--L-ink);cursor:pointer;font:inherit}
-#sdna-lib .lb-cv{width:112px;height:168px;border-radius:8px;overflow:hidden;position:relative;background:linear-gradient(150deg,color-mix(in srgb,var(--L-acc) 40%,#111),color-mix(in srgb,var(--L-hot) 40%,#111));box-shadow:0 6px 20px #0009;border:1px solid var(--L-line);transition:transform .2s}
+#sdna-lib .lb-books{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 6px;margin-top:8px;scrollbar-width:thin}
+#sdna-lib .lb-bw{flex:0 0 116px;display:flex;flex-direction:column;gap:6px}
+#sdna-lib .lb-b{width:100%;text-align:left;background:transparent;border:0;padding:0;color:var(--L-ink);cursor:pointer;font:inherit}
+#sdna-lib .lb-cv{width:116px;height:174px;border-radius:8px;overflow:hidden;position:relative;background:linear-gradient(150deg,color-mix(in srgb,var(--L-acc) 40%,#111),color-mix(in srgb,var(--L-hot) 40%,#111));box-shadow:0 6px 20px #0009;border:1px solid var(--L-line);transition:transform .2s}
 #sdna-lib .lb-b:hover .lb-cv{transform:translateY(-3px);border-color:var(--L-acc)}
 #sdna-lib .lb-cv img{width:100%;height:100%;object-fit:cover;display:block}
 #sdna-lib .lb-cv span{position:absolute;inset:auto 8px 8px;font:800 11px/1.15 var(--L-hf);color:#fff;text-shadow:0 1px 4px #000}
 #sdna-lib .lb-b b{display:block;font-size:12.5px;line-height:1.25;margin-top:7px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #sdna-lib .lb-b em{display:block;font-style:normal;color:var(--L-mute);font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sdna-lib .lb-g{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
-#sdna-lib .lb-g i{font-style:normal;font-size:10px;line-height:1;padding:4px 6px;border-radius:6px;border:1px solid color-mix(in srgb,var(--L-acc) 45%,transparent);color:var(--L-acc);white-space:nowrap;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+#sdna-lib .lb-g i{font-style:normal;font-size:10px;line-height:1;padding:4px 6px;border-radius:6px;border:1px solid color-mix(in srgb,var(--L-acc) 45%,transparent);color:var(--L-acc);white-space:nowrap;max-width:116px;overflow:hidden;text-overflow:ellipsis}
+#sdna-lib .lb-qbtn{width:100%;min-height:34px;border-radius:8px;border:1px solid color-mix(in srgb,var(--L-acc) 55%,transparent);background:color-mix(in srgb,var(--L-acc) 14%,transparent);color:var(--L-acc);font:800 11.5px/1 Manrope,sans-serif;cursor:pointer;margin-top:auto}
+#sdna-lib .lb-qbtn:hover,#sdna-lib .lb-qbtn.in{background:var(--L-acc);color:var(--acc-ink,#03040C)}
+#sdna-lib .lb-stat{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--L-mute)}
 #sdna-lib .lb-hi{padding:6px 4px 2px}
 #sdna-lib .lb-hi h3{margin:0 0 6px;font:700 20px/1.15 var(--L-hf)}
 #sdna-lib .lb-hi p{margin:0 0 14px;color:var(--L-mute)}
@@ -87,16 +100,42 @@
     if (list) out.push(`</${list.t}>`);
     return out.join('');
   }
+  function readerContext() {
+    const app = window.SDNA;
+    if (!app || !app.S) return undefined;
+    const read = Array.isArray(app.S.books) ? app.S.books.slice(0, 60) : [];
+    const queue = Array.isArray(app.S.q) ? app.S.q.slice(0, 40) : [];
+    const lovedGenes = app.topGenes ? app.topGenes().filter(e => e[1] >= 1).slice(0, 8).map(e => app.tl ? app.tl(e[0]) : e[0]) : [];
+    const klass = app.klass ? app.klass() : '';
+    if (!read.length && !queue.length && !lovedGenes.length) return undefined;
+    return { read, queue, lovedGenes, klass };
+  }
+
+  function inQueue(id) {
+    return !!(window.SDNA && window.SDNA.S && Array.isArray(window.SDNA.S.q) && window.SDNA.S.q.includes(id));
+  }
+
   const cover = b => b.cu || (b.cv ? `https://covers.openlibrary.org/b/id/${encodeURIComponent(b.cv)}-M.jpg` : `/api/cover?t=${encodeURIComponent(b.t || '')}&a=${encodeURIComponent(b.a || '')}`);
   function card(b) {
-    const img = cover(b);
-    return `<button class="lb-b" data-id="${esc(b.id)}" title="${esc(b.t)}"><div class="lb-cv">${img ? `<img src="${img}" alt="${esc(b.t)}" loading="lazy" onerror="this.nextElementSibling.textContent=this.alt;this.remove()">` : ''}<span>${img ? '' : esc(b.t)}</span></div><b>${esc(b.t)}</b><em>${esc(b.a || '')}${b.y ? ' · ' + b.y : ''}</em>${b.g && b.g.length ? `<div class="lb-g">${b.g.slice(0, 2).map(g => `<i>${esc(g)}</i>`).join('')}</div>` : ''}</button>`;
+    const img = cover(b), qOn = inQueue(b.id);
+    return `<div class="lb-bw"><button class="lb-b" type="button" data-id="${esc(b.id)}" title="${esc(b.t)}"><div class="lb-cv">${img ? `<img src="${img}" alt="${esc(b.t)}" loading="lazy" onerror="this.nextElementSibling.textContent=this.alt;this.remove()">` : ''}<span>${img ? '' : esc(b.t)}</span></div><b>${esc(b.t)}</b><em>${esc(b.a || '')}${b.y ? ' · ' + b.y : ''}</em>${b.g && b.g.length ? `<div class="lb-g">${b.g.slice(0, 2).map(g => `<i>${esc(g)}</i>`).join('')}</div>` : ''}</button><button class="lb-qbtn${qOn ? ' in' : ''}" type="button" data-qadd="${esc(b.id)}">${qOn ? 'In queue' : '+ Queue'}</button></div>`;
+  }
+
+  function updateBadge() {
+    if (!syncBadge) return;
+    const ctx = readerContext();
+    syncBadge.innerHTML = ctx && ctx.read.length
+      ? `<i></i>Synced with your DNA · ${ctx.read.length} ${ctx.read.length === 1 ? 'book' : 'books'}`
+      : '';
   }
 
   function render() {
     if (!built) return;
-    if (!msgs.length) {
-      log.innerHTML = `<div class="lb-hi"><h3>Ask the Librarian</h3><p>Talk about any book across sci-fi, fantasy, thriller, horror, literary, and historical fiction. Ask what fits your mood tonight, what two books share, or what to read next.</p><div class="lb-sug">${SUGGEST.map(s => `<button type="button">${esc(s)}</button>`).join('')}</div></div>`;
+    updateBadge();
+    const ctx = readerContext();
+    const sugs = ctx && ctx.read.length ? SUGGEST_DNA : SUGGEST;
+    if (!msgs.length && !busy) {
+      log.innerHTML = `<div class="lb-hi"><h3>Ask the Librarian</h3><p>${ctx && ctx.read.length ? 'Synced with your Story DNA shelf. I skip books you have already read and tailor picks to the genes you love.' : 'Talk about any book across sci-fi, fantasy, thriller, horror, literary, and historical fiction. Ask what fits your mood tonight, what two books share, or what to read next.'}</p><div class="lb-sug">${sugs.map(s => `<button type="button">${esc(s)}</button>`).join('')}</div></div>`;
       return;
     }
     log.innerHTML = msgs.map(m => {
@@ -104,7 +143,7 @@
       if (m.err) return `<div class="lb-err">${esc(m.content)}</div>`;
       const ids = m.ids || [];
       return `<div class="lb-m lb-a">${md(m.content)}${ids.length ? `<div class="lb-books">${ids.map(id => books[id] && card(books[id])).filter(Boolean).join('')}</div>` : ''}</div>`;
-    }).join('') + (busy ? '<div class="lb-m lb-a"><span class="lb-dots"><i></i><i></i><i></i></span></div>' : '');
+    }).join('') + (busy ? `<div class="lb-m lb-a">${streamDraft ? md(streamDraft.replace(/\[\[book:[\w.-]{0,100}\]{0,2}$/, '')) : `<span class="lb-stat"><span class="lb-dots"><i></i><i></i><i></i></span>${esc(statusMsg || 'Thinking...')}</span>`}</div>` : '');
     log.scrollTop = log.scrollHeight;
   }
 
@@ -112,19 +151,54 @@
     text = String(text || '').trim(); if (!text || busy) return;
     msgs = msgs.filter(m => !m.err);
     msgs.push({ role: 'user', content: text.slice(0, 2000) });
-    busy = true; sendBtn.disabled = true; render(); save();
+    busy = true; statusMsg = ''; streamDraft = ''; sendBtn.disabled = true; render(); save();
     try {
-      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: msgs.filter(m => !m.err).slice(-12).map(m => ({ role: m.role, content: m.content })), book: ask.book || undefined }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw j;
-      for (const b of j.books || []) books[b.id] = b;
-      msgs.push({ role: 'assistant', content: j.reply, ids: (j.books || []).map(b => b.id) });
+      const r = await fetch(API, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          messages: msgs.filter(m => !m.err).slice(-12).map(m => ({ role: m.role, content: m.content })),
+          book: ask.book || undefined,
+          reader: readerContext(),
+          stream: true,
+        }) });
+      const ctype = (r.headers.get('content-type') || '').toLowerCase();
+      if (r.ok && ctype.includes('text/event-stream') && r.body) {
+        const reader = r.body.getReader(), dec = new TextDecoder();
+        let buf = '', finished = false;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+            let ev;
+            try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+            if (ev.type === 'status') { statusMsg = ev.text || ''; if (!streamDraft) render(); }
+            else if (ev.type === 'delta' && ev.text) { streamDraft += ev.text; render(); }
+            else if (ev.type === 'done') {
+              for (const bk of ev.books || []) books[bk.id] = bk;
+              msgs.push({ role: 'assistant', content: ev.reply || streamDraft, ids: (ev.books || []).map(bk => bk.id) });
+              finished = true;
+            } else if (ev.type === 'error') {
+              msgs.push({ role: 'assistant', content: ev.message || 'Something went wrong on my side. Try that again?', err: 1 });
+              finished = true;
+            }
+          }
+        }
+        if (!finished && streamDraft.trim()) msgs.push({ role: 'assistant', content: streamDraft.trim(), ids: [] });
+      } else {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw j;
+        for (const b of j.books || []) books[b.id] = b;
+        msgs.push({ role: 'assistant', content: j.reply, ids: (j.books || []).map(b => b.id) });
+      }
     } catch (e) {
       const msg = e && e.message ? e.message : e && e.error === 'nokey' ? 'The Librarian is not open yet. Check back soon.' : 'Something went wrong on my side. Try that again?';
       msgs.push({ role: 'assistant', content: msg, err: 1 });
     }
-    ask.book = null; busy = false; sendBtn.disabled = false; render(); save();
+    ask.book = null; busy = false; statusMsg = ''; streamDraft = ''; sendBtn.disabled = false; render(); save();
   }
 
   function pick(id) {
@@ -138,11 +212,11 @@
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     root = document.createElement('div'); root.id = 'sdna-lib';
     root.innerHTML = `<button class="lb-fab" type="button" aria-label="Ask the Librarian"><i></i>Ask the Librarian</button>
-<section class="lb-panel" role="dialog" aria-label="The Librarian"><div class="lb-head"><div><b>The Librarian</b><small>Ask anything about the books in the library</small></div><div class="sp"></div><button class="lb-ic lb-new" type="button" title="New chat" aria-label="New chat">&#8635;</button><button class="lb-ic lb-x" type="button" title="Close" aria-label="Close">&times;</button></div>
+<section class="lb-panel" role="dialog" aria-label="The Librarian"><div class="lb-head"><div><b>The Librarian</b><small>Ask anything about the books in the library</small><span class="lb-dna"></span></div><div class="sp"></div><button class="lb-ic lb-new" type="button" title="New chat" aria-label="New chat">&#8635;</button><button class="lb-ic lb-x" type="button" title="Close" aria-label="Close">&times;</button></div>
 <div class="lb-log" aria-live="polite"></div>
 <form><textarea rows="1" placeholder="Ask about a book, or what to read next" aria-label="Your message" maxlength="2000"></textarea><button class="lb-go" type="submit" aria-label="Send">&#8593;</button></form></section>`;
     document.body.appendChild(root);
-    log = root.querySelector('.lb-log'); input = root.querySelector('textarea'); sendBtn = root.querySelector('.lb-go');
+    log = root.querySelector('.lb-log'); input = root.querySelector('textarea'); sendBtn = root.querySelector('.lb-go'); syncBadge = root.querySelector('.lb-dna');
     root.querySelector('.lb-fab').onclick = () => toggle(true);
     root.querySelector('.lb-x').onclick = () => toggle(false);
     root.querySelector('.lb-new').onclick = () => { if (busy) return; msgs = []; save(); render(); input.focus(); };
@@ -151,6 +225,19 @@
     input.addEventListener('input', () => { input.style.height = ''; input.style.height = Math.min(120, input.scrollHeight) + 'px'; });
     log.addEventListener('click', e => {
       const s = e.target.closest('.lb-sug button'); if (s) return ask(s.textContent);
+      const q = e.target.closest('[data-qadd]');
+      if (q) {
+        const id = q.dataset.qadd, app = window.SDNA;
+        if (app && app.S && app.byId && app.byId[id]) {
+          const has = app.S.q.includes(id);
+          app.S.q = has ? app.S.q.filter(k => k !== id) : [...app.S.q, id];
+          app.S.save(); app.remodel && app.remodel(); app.head && app.head();
+          q.classList.toggle('in', !has);
+          q.textContent = !has ? 'In queue' : '+ Queue';
+          if (!has && app.toast) app.toast(`Added ${app.byId[id].t} to your queue.`);
+        }
+        return;
+      }
       const b = e.target.closest('[data-id]'); if (b) pick(b.dataset.id);
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && open) toggle(false); });

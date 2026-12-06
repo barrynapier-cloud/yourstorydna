@@ -75,7 +75,37 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
 @media (max-width:560px){.l2-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:400px}.l2-qbtn{height:42px;justify-content:center;padding:0 10px;font-size:12.5px}}
 .l2-qbtn:hover{border-color:#5CE1FF;color:#fff;background:#5CE1FF1c}
 .l2-qbtn i{width:7px;height:7px;border-radius:50%;background:#5CE1FF;display:inline-block;flex:none}
-.l2-qbtn.pk i{background:#FF7AC6}.l2-qbtn.ok i{background:#7CE6B8}.l2-qbtn.vb i{background:#FFC857}
+.l2-qbtn.pk i{background:#FF7AC6}.l2-qbtn.ok i{background:#7CE6B8}.l2-qbtn.vb i{background:#FFC857}.l2-qbtn.bd{border-color:#B79CFF66;background:linear-gradient(120deg,#171136d9,#0A0E22d9)}.l2-qbtn.bd i{background:#B79CFF;box-shadow:0 0 8px #B79CFF}
+@media (max-width:560px){.l2-qbtn.bd{grid-column:1/-1}}
+
+.bd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+@media (max-width:680px){.bd-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
+.bd-card{position:relative;border-radius:16px;border:1.5px dashed #B79CFF66;background:radial-gradient(120% 90% at 50% 0%,#261B5299,#070A1Cf2 72%);padding:14px;display:flex;flex-direction:column;gap:9px;transition:border-color .22s,transform .2s}
+.bd-card:hover{border-color:#5CE1FFaa}
+.bd-card.open{border-style:solid;border-color:#5CE1FF88;background:radial-gradient(120% 90% at 30% 0%,#122B4699,#070A1Cf5 74%);animation:bdOpen .34s cubic-bezier(.2,1,.3,1)}
+@keyframes bdOpen{from{transform:scale(.97);filter:brightness(1.35)}to{transform:none;filter:none}}
+.bd-seal{display:flex;align-items:center;justify-content:space-between;gap:8px;font:800 10.5px/1 Manrope,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#D4C2FF}
+.bd-seal span{color:#AEB9DA;letter-spacing:.06em;font-weight:700;text-transform:none;font-size:11.5px}
+.bd-clue{margin:0;font:500 13.5px/1.42 Manrope,sans-serif;color:#EEF3FF;font-style:italic;border-left:2.5px solid #B79CFF;padding-left:10px}
+.bd-tags{display:flex;flex-wrap:wrap;gap:5px}
+.bd-tags i{font-style:normal;font:700 11px/1.1 Manrope,sans-serif;padding:4px 8px;border-radius:999px;background:#ffffff0d;border:1px solid var(--g,#5CE1FF);color:#fff}
+.bd-bars{display:grid;gap:5px;margin-top:2px}
+.bd-bar{display:grid;grid-template-columns:56px 1fr 68px;gap:7px;align-items:center;font:600 11px/1 Manrope,sans-serif;color:#AEB9DA}
+.bd-bar span:last-child{text-align:right}
+.bd-bar u{text-decoration:none;height:5px;border-radius:99px;background:#ffffff1a;display:block;overflow:hidden}
+.bd-bar b{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#B79CFF,#5CE1FF)}
+.bd-unwrap{margin-top:auto;min-height:42px;border-radius:11px;border:1px solid #B79CFF88;background:linear-gradient(120deg,#B79CFF28,#5CE1FF22);color:#fff;font:800 12.5px/1 Unbounded,sans-serif;cursor:pointer;transition:background .18s,border-color .18s}
+.bd-unwrap:hover{background:#5CE1FF;color:#040610;border-color:#5CE1FF}
+.bd-rev{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start}
+.bd-rev .cv{width:72px;height:108px;border-radius:6px;cursor:pointer;box-shadow:0 10px 24px #000b}
+.bd-rev .cv-t,.bd-rev .cv-a{display:none}
+.bd-rev h4{margin:0;font:800 15px/1.18 Unbounded,sans-serif;color:#fff}
+.bd-rev em{display:block;font-style:normal;font-size:12.5px;color:#AEB9DA;margin-top:3px}
+.bd-rev p{margin:6px 0 0;font-size:12.5px;line-height:1.38;color:#DCE5FF}
+.bd-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+.bd-acts button{flex:1 1 auto;min-height:38px;padding:0 10px;border-radius:9px;border:1px solid #ffffff26;background:#ffffff0c;color:#fff;font:800 12px/1 Manrope,sans-serif;cursor:pointer}
+.bd-acts button.pri{background:#5CE1FF;border-color:#5CE1FF;color:#040610}
+.bd-acts button.pri.in{background:#7CE6B8;border-color:#7CE6B8}
 
 .obv-back{position:fixed;inset:0;z-index:1100;background:#03050ef2;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top,0px)) 14px max(14px,env(safe-area-inset-bottom,0px));overflow:auto;animation:obvIn .2s cubic-bezier(.22,1,.36,1) both}
 @keyframes obvIn{from{opacity:0;transform:scale(.985)}}
@@ -289,6 +319,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       <div class="obv-head"><div><p class="obv-kick">Zero-Cold-Start Sequencer</p><h2>Add to your Story DNA</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
       <div class="obv-tabs" role="tablist">
         <button class="obv-tab" data-tab="vibe" type="button">Pick by Vibe</button>
+        <button class="obv-tab" data-tab="blind" type="button">Blind Date</button>
         <button class="obv-tab" data-tab="media" type="button">Film, Show or Game</button>
         <button class="obv-tab" data-tab="csv" type="button">Goodreads / StoryGraph</button>
         <button class="obv-tab" data-tab="shelf" type="button">Snap Bookshelf</button>
@@ -336,6 +367,113 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
           if (fv) fv.onclick = () => { close(); app.openVibes(curV); };
         };
         renderVibeTab();
+      } else if (tab === 'blind') {
+        let curCombo = '', curG = '', seenDeals = new Set(), opened = new Set(), dealt = [];
+        const combos = app.VIBE_COMBOS || [], vmap = app.VIBE_MAP || {};
+        const redactClue = bk => {
+          const rawQ = (bk.says || []).find(s => s && s.k !== 'lost' && s.q && s.q.length > 28 && s.q.length < 185);
+          let txt = rawQ ? rawQ.q : (bk.about || '');
+          const banned = [bk.t, bk.t.split(':')[0], bk.series || '', (bk.a || '').split(/\s+/).pop() || ''].map(s => s.trim()).filter(s => s.length >= 3);
+          for (const w of banned) {
+            const rx = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+            txt = txt.replace(rx, 'this story');
+          }
+          txt = txt.replace(/\s*\u2014\s*/g, ', ').replace(/\s+/g, ' ').trim();
+          if (!txt || txt.length < 24 || /^this story is a \d/i.test(txt)) {
+            const gNames = app.tagsOf(bk).slice(0, 3).map(t => app.tl(t).toLowerCase());
+            const [ac, we, de, pa, sc] = bk.ax || [3, 3, 3, 3, 3];
+            const pace = pa >= 4 ? 'relentless page-turning momentum' : pa <= 2 ? 'a patient, atmospheric slow burn' : 'steady narrative pull';
+            const feel = we >= 4 ? 'deeply strange imagination' : sc >= 4 ? 'sweeping, high-stakes scale' : de >= 4 ? 'rich, layered depth' : 'sharp character focus';
+            txt = `Built around ${app.list(gNames)}, combining ${pace} with ${feel}.`;
+          }
+          return txt.length > 165 ? txt.slice(0, 162).replace(/\s+\S*$/, '') + '...' : txt;
+        };
+        const dealThree = () => {
+          const w = app.weights ? app.weights() : {}, a = app.avg ? app.avg() : null;
+          const wantV = curCombo ? curCombo.split(',').filter(Boolean) : [];
+          let pool = app.B.filter(b => !app.S.books.includes(b.id) && !app.S.q.includes(b.id) && !(app.S.nope || []).includes(b.id) && (!curG || b.genre === curG) && (!wantV.length || wantV.some(v => app.hasVibe(b, v))));
+          if (pool.length > 6) {
+            const fresh = pool.filter(b => !seenDeals.has(b.id));
+            if (fresh.length >= 3) pool = fresh; else seenDeals.clear();
+          }
+          const ranked = pool.map(b => {
+            let dna = 0; app.tagsOf(b).forEach(t => { dna += w[t] || 0; });
+            let axFit = 0; if (a && b.ax) { let d = 0; for (let i = 0; i < 5; i++) d += Math.abs(b.ax[i] - a[i]); axFit = (1 - d / 20) * 3; }
+            const vHit = wantV.filter(v => app.hasVibe(b, v)).length * 8;
+            const gem = Math.min(2.2, Math.log10(2 + (b.oln || 4)));
+            return { b, sc: dna * 3 + axFit + vHit + gem + Math.random() * 2.6 };
+          }).sort((p, q) => q.sc - p.sc);
+          const picks = [], usedAuthors = new Set();
+          for (const item of ranked.slice(0, 28)) {
+            if (picks.length >= 3) break;
+            if (usedAuthors.has(item.b.a) && ranked.length > 8) continue;
+            usedAuthors.add(item.b.a);
+            picks.push(item.b);
+            seenDeals.add(item.b.id);
+          }
+          opened = new Set();
+          dealt = picks;
+        };
+        const paintBlind = () => {
+          const combosHtml = `<button type="button" class="obv-chip${!curCombo ? ' on' : ''}" data-bdc="">Any mood</button>` + combos.map(([lbl, vs]) => `<button type="button" class="obv-chip${curCombo === vs.join(',') ? ' on' : ''}" data-bdc="${esc(vs.join(','))}">${esc(lbl)}</button>`).join('');
+          const genresHtml = `<button type="button" class="obv-chip${!curG ? ' on' : ''}" data-bdg="">All genres</button>` + Object.entries(app.GENRES || {}).map(([k, lbl]) => `<button type="button" class="obv-chip${curG === k ? ' on' : ''}" data-bdg="${k}">${esc(lbl)}</button>`).join('');
+          body.innerHTML = `<p style="margin:0 0 8px;color:#AEB9DA">No cover bias. No bestseller hype. Three sealed books matched to your Story DNA by genes and feel alone. Tap any specimen to unwrap it.</p>
+            <div class="obv-chips" style="margin:0 0 8px">${combosHtml}</div>
+            <div class="obv-chips" style="margin:0 0 10px">${genresHtml}</div>
+            <div class="bd-grid">${dealt.map((b, idx) => {
+              const isOpen = opened.has(b.id), qOn = app.S.q.includes(b.id);
+              const gPills = app.tagsOf(b).slice(0, 3).map(t => `<i style="--g:${app.gcol(t)}">${esc(app.tl(t))}</i>`).join('');
+              const vPills = ((b.gn || []).filter(v => vmap[v]).slice(0, 2)).map(v => `<i style="--g:${app.vcol(v)}">${esc(vmap[v].name)}</i>`).join('');
+              if (isOpen) {
+                return `<div class="bd-card open" data-bid="${esc(b.id)}">
+                  <div class="bd-seal"><b>Specimen 0${idx + 1} · Unwrapped</b><span>${esc((app.GENRES && app.GENRES[b.genre]) || 'Fiction')}</span></div>
+                  <div class="bd-rev"><span class="cv-slot"></span><div><h4>${esc(b.t)}</h4><em>${esc(b.a)}${b.y ? ' · ' + b.y : ''}</em><p>${esc(app.S.books.length ? 'Matched your Story DNA genes: ' + app.tagsOf(b).slice(0, 3).map(t => app.tl(t)).join(', ') + '.' : redactClue(b))}</p></div></div>
+                  <div class="bd-tags">${vPills}${gPills}</div>
+                  <div class="bd-acts"><button type="button" class="pri${qOn ? ' in' : ''}" data-bdq="${esc(b.id)}">${qOn ? 'In queue' : '+ Add to queue'}</button><button type="button" data-bdopen="${esc(b.id)}">Open book</button></div>
+                </div>`;
+              }
+              const era = b.y ? `${Math.floor(b.y / 10) * 10}s` : 'Modern';
+              const form = b.series && b.no === 1 ? 'Series #1' : b.series ? 'Series entry' : 'Standalone';
+              const meta = [app.GENRES && app.GENRES[b.genre], b.pg ? b.pg + 'p' : era, form].filter(Boolean).join(' · ');
+              const [ac, we, , pa, sc] = b.ax || [3, 3, 3, 3, 3];
+              return `<div class="bd-card" data-bid="${esc(b.id)}">
+                <div class="bd-seal"><b>Specimen 0${idx + 1} · Sealed</b><span>${esc(meta)}</span></div>
+                <p class="bd-clue">"${esc(redactClue(b))}"</p>
+                <div class="bd-tags">${vPills}${gPills}</div>
+                <div class="bd-bars">
+                  <div class="bd-bar"><span>Slow burn</span><u><b style="width:${pa * 20}%"></b></u><span>Can't stop</span></div>
+                  <div class="bd-bar"><span>Familiar</span><u><b style="width:${we * 20}%"></b></u><span>Strange</span></div>
+                  <div class="bd-bar"><span>Close-in</span><u><b style="width:${sc * 20}%"></b></u><span>Galactic</span></div>
+                </div>
+                <button type="button" class="bd-unwrap" data-bdunwrap="${esc(b.id)}">Unwrap Specimen 0${idx + 1}</button>
+              </div>`;
+            }).join('')}</div>
+            <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="obv-pri" id="bdRedeal">Deal 3 new mystery books</button></div>`;
+          body.querySelectorAll('[data-bdc]').forEach(btn => { btn.onclick = () => { curCombo = btn.dataset.bdc; dealThree(); paintBlind(); }; });
+          body.querySelectorAll('[data-bdg]').forEach(btn => { btn.onclick = () => { curG = btn.dataset.bdg; dealThree(); paintBlind(); }; });
+          body.querySelectorAll('[data-bdunwrap]').forEach(btn => { btn.onclick = () => { opened.add(btn.dataset.bdunwrap); paintBlind(); }; });
+          body.querySelectorAll('.bd-card.open').forEach(cardEl => {
+            const bk = app.byId[cardEl.dataset.bid];
+            if (bk) { const c = app.cover(bk, 'div', true); c.onclick = () => { close(); app.openBook(bk); }; const sl = cardEl.querySelector('.cv-slot'); if (sl) sl.replaceWith(c); }
+          });
+          body.querySelectorAll('[data-bdq]').forEach(btn => {
+            btn.onclick = () => {
+              const id = btn.dataset.bdq, has = app.S.q.includes(id);
+              app.S.q = has ? app.S.q.filter(k => k !== id) : [...app.S.q, id];
+              app.S.save(); app.remodel && app.remodel(); app.head && app.head();
+              btn.classList.toggle('in', !has);
+              btn.textContent = !has ? 'In queue' : '+ Add to queue';
+              if (!has) app.toast(`Unwrapped and added ${app.byId[id].t} to your queue.`);
+            };
+          });
+          body.querySelectorAll('[data-bdopen]').forEach(btn => {
+            btn.onclick = () => { const bk = app.byId[btn.dataset.bdopen]; if (bk) { close(); app.openBook(bk); } };
+          });
+          const rd = body.querySelector('#bdRedeal');
+          if (rd) rd.onclick = () => { dealThree(); paintBlind(); };
+        };
+        dealThree();
+        paintBlind();
       } else if (tab === 'media') {
         body.innerHTML = `<p style="margin:0 0 12px;color:#AEB9DA">Name 1 to 3 movies, TV shows, anime, or games you loved. We map their story genes and find the books built from the same DNA.</p>
           <form class="obv-inp" id="obvMediaForm"><input id="obvMediaQ" type="text" placeholder="e.g. Severance, Interstellar, Outer Wilds" value="${esc(initialQuery)}" autocomplete="off"><button class="obv-pri" type="submit">Sequence</button></form>
@@ -703,12 +841,16 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       row.innerHTML = `<button type="button" class="l2-qbtn vb" data-obv="vibe"><i></i>Pick by Vibe</button>
         <button type="button" class="l2-qbtn" data-obv="media"><i></i>Film or Game &rarr; Books</button>
         <button type="button" class="l2-qbtn ok" data-obv="csv"><i></i>Import Goodreads</button>
-        <button type="button" class="l2-qbtn pk" data-obv="shelf"><i></i>Snap Bookshelf</button>`;
+        <button type="button" class="l2-qbtn pk" data-obv="shelf"><i></i>Snap Bookshelf</button>
+        <button type="button" class="l2-qbtn bd" data-obv="blind"><i></i>Blind Date with a Book</button>`;
       l2search.insertAdjacentElement('afterend', row);
-      row.addEventListener('click', e => {
-        const b = e.target.closest('[data-obv]'); if (b) openOmnibox(b.dataset.obv);
-      });
     }
+
+    // Global [data-obv] trigger so any drawer or hero button can open a specific Omnibox tab
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-obv]');
+      if (b) { e.preventDefault(); e.stopPropagation(); openOmnibox(b.dataset.obv); }
+    });
 
     // 2. Enhance Hero Search (#l2q) dropdown with instant Film / Show / Game matches
     const l2q = document.getElementById('l2q'), l2out = document.getElementById('l2out');
@@ -789,6 +931,6 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     } catch {}
   }
 
-  window.Observatory = { openOmnibox, openSpliceModal };
+  window.Observatory = { openOmnibox, openSpliceModal, openBlindDate: () => openOmnibox('blind') };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

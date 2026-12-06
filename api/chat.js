@@ -29,7 +29,7 @@ export async function refresh(db) {
     const have = new Set(LIB.books.map(b => norm(b.t)));
     const extra = r.rows.map(x => x.data).filter(d => d && d.t && Array.isArray(d.genes) && d.genes.length && !have.has(norm(d.t)))
       .map(d => ({ id: d.id, t: d.t, a: d.a || '', y: d.y || undefined, se: d.series || undefined, si: d.no || undefined,
-        d: String(d.desc || '').slice(0, 700), g: d.genes.filter(s => GENE.has(s)), r: 0, u: 1 }))
+        cu: d.cu || undefined, d: String(d.desc || '').slice(0, 700), g: d.genes.filter(s => GENE.has(s)), r: 0, u: 1 }))
       .filter(b => b.g.length);
     index(LIB.books.concat(extra));
   } catch (e) { console.error('librarian refresh', e.message); }
@@ -63,8 +63,10 @@ export function overlap(a, b) {
 
 const rare = (b, want) => want.filter(g => b.g.includes(g)).reduce((n, g) => n + 1 / (geneCount.get(g) || 1), 0);
 export const gname = s => GENE.get(s)?.n || s;
-const brief = b => ({ id: b.id, title: b.t, author: b.a, year: b.y, series: b.se ? `${b.se}${b.si ? ' #' + b.si : ''}` : undefined,
-  genes: b.g.slice(0, 8).map(gname), about: b.d ? b.d.slice(0, 220) : undefined });
+const brief = (b, rdr) => ({ id: b.id, title: b.t, author: b.a, year: b.y, series: b.se ? `${b.se}${b.si ? ' #' + b.si : ''}` : undefined,
+  genes: b.g.slice(0, 8).map(gname), about: b.d ? b.d.slice(0, 220) : undefined,
+  ...(rdr?.readSet?.has(b.id) ? { already_read: true } : {}),
+  ...(rdr?.queueSet?.has(b.id) ? { in_queue: true } : {}) });
 
 export function findBook(input) {
   if (!input) return null;
@@ -79,7 +81,7 @@ export function rankByGenes(geneSlugs, limit = 8) {
     .filter(o => o.hits.length > 0)
     .sort((p, q) => q.score - p.score)
     .slice(0, limit)
-    .map(o => ({ id: o.b.id, t: o.b.t, a: o.b.a, y: o.b.y, cv: o.b.cv, shared: o.hits.slice(0, 4).map(gname) }));
+    .map(o => ({ id: o.b.id, t: o.b.t, a: o.b.a, y: o.b.y, cv: o.b.cv, cu: o.b.cu, shared: o.hits.slice(0, 4).map(gname) }));
 }
 
 export function matchExtractedSpines(items) {
@@ -122,17 +124,19 @@ const TOOLS = [
 ];
 
 const arr = x => Array.isArray(x) ? x.map(String) : [];
-function runTool(name, input, seen) {
+function runTool(name, input, seen, rdr) {
   const lim = (n, d, m) => Math.min(m, Math.max(1, Math.round(+n) || d));
   const mark = list => { for (const b of list) seen.add(b.id); return list; };
+  const unreadBoost = id => rdr?.readSet?.has(id) ? 1 : 0;
   if (name === 'search_books') {
     const r = mark(search(String(input.query || ''), arr(input.genes), lim(input.limit, 8, 15)));
-    return { results: r.map(brief), total_books_in_library: BOOKS.length };
+    return { results: r.map(b => brief(b, rdr)), total_books_in_library: BOOKS.length };
   }
   if (name === 'get_book') {
     const b = findBook(String(input.book || '')); if (!b) return { error: 'Not in the library' };
     seen.add(b.id);
     return { id: b.id, title: b.t, author: b.a, year: b.y, series: b.se, series_number: b.si, readers_logged: b.r || 0,
+      already_read: rdr?.readSet?.has(b.id) || undefined, in_queue: rdr?.queueSet?.has(b.id) || undefined,
       description: b.d || 'No description on file', reader_added: !!b.u,
       genes: b.g.map(s => ({ slug: s, name: gname(s), meaning: GENE.get(s)?.d, family: GENE.get(s)?.f, verified_with_sources: (b.v || []).includes(s) || undefined })) };
   }
@@ -141,18 +145,19 @@ function runTool(name, input, seen) {
     seen.add(b.id);
     const must = arr(input.must_have), avoid = new Set(arr(input.avoid));
     const r = BOOKS.filter(x => x.id !== b.id && (!x.se || x.se !== b.se) && must.every(g => x.g.includes(g)) && !x.g.some(g => avoid.has(g)))
-      .map(x => ({ x, ...overlap(b, x) })).filter(o => o.shared.length).sort((p, q) => q.score - p.score).slice(0, lim(input.limit, 8, 12));
+      .map(x => ({ x, ...overlap(b, x) })).filter(o => o.shared.length)
+      .sort((p, q) => unreadBoost(p.x.id) - unreadBoost(q.x.id) || q.score - p.score).slice(0, lim(input.limit, 8, 12));
     mark(r.map(o => o.x));
-    return { for: { id: b.id, title: b.t }, results: r.map(o => ({ ...brief(o.x), match: Math.round(o.score * 100) + '%', shared_genes: o.shared.map(gname) })) };
+    return { for: { id: b.id, title: b.t }, results: r.map(o => ({ ...brief(o.x, rdr), match: Math.round(o.score * 100) + '%', shared_genes: o.shared.map(gname) })) };
   }
   if (name === 'books_with_genes') {
     const want = arr(input.genes).filter(s => GENE.has(s)), avoid = new Set(arr(input.avoid));
     if (!want.length) return { error: 'None of those gene slugs exist. Use slugs from the gene list.' };
     const all = input.match !== 'any';
     const r = BOOKS.map(b => ({ b, n: want.filter(g => b.g.includes(g)).length })).filter(o => o.n && (!all || o.n === want.length) && !o.b.g.some(g => avoid.has(g)))
-      .sort((p, q) => q.n - p.n || rare(q.b, want) - rare(p.b, want) || (q.b.r || 0) - (p.b.r || 0)).slice(0, lim(input.limit, 10, 15));
+      .sort((p, q) => unreadBoost(p.b.id) - unreadBoost(q.b.id) || q.n - p.n || rare(q.b, want) - rare(p.b, want) || (q.b.r || 0) - (p.b.r || 0)).slice(0, lim(input.limit, 10, 15));
     mark(r.map(o => o.b));
-    return { genes: want.map(gname), results: r.map(o => ({ ...brief(o.b), carries: o.n + ' of ' + want.length })) };
+    return { genes: want.map(gname), results: r.map(o => ({ ...brief(o.b, rdr), carries: o.n + ' of ' + want.length })) };
   }
   if (name === 'compare_books') {
     const bs = arr(input.books).map(findBook).filter(Boolean).filter((b, i, a) => a.indexOf(b) === i);
@@ -206,6 +211,97 @@ async function callAnthropicMessages(key, payload) {
   return r.json();
 }
 
+async function streamAnthropicRound(key, payload, signal, onDelta) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ ...payload, stream: true }),
+    signal,
+  });
+  if (!r.ok) {
+    const t = (await r.text()).slice(0, 300);
+    throw Object.assign(new Error(t || 'anthropic error'), { status: r.status });
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', stop_reason = 'end_turn';
+  const blocks = [];
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith('data:')) continue;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === '[DONE]') continue;
+      let ev;
+      try { ev = JSON.parse(raw); } catch { continue; }
+      if (ev.type === 'content_block_start' && ev.content_block) {
+        const cb = ev.content_block;
+        blocks[ev.index] = cb.type === 'tool_use'
+          ? { type: 'tool_use', id: cb.id, name: cb.name, _json: '' }
+          : { type: 'text', text: cb.text || '' };
+      } else if (ev.type === 'content_block_delta' && ev.delta) {
+        const blk = blocks[ev.index];
+        if (!blk) continue;
+        if (ev.delta.type === 'text_delta' && ev.delta.text) {
+          blk.text += ev.delta.text;
+          if (onDelta) onDelta(ev.delta.text);
+        } else if (ev.delta.type === 'input_json_delta' && ev.delta.partial_json) {
+          blk._json += ev.delta.partial_json;
+        }
+      } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
+        stop_reason = ev.delta.stop_reason;
+      }
+    }
+  }
+  const content = blocks.filter(Boolean).map(blk => {
+    if (blk.type === 'tool_use') {
+      let input = {};
+      try { input = blk._json ? JSON.parse(blk._json) : {}; } catch {}
+      return { type: 'tool_use', id: blk.id, name: blk.name, input };
+    }
+    return { type: 'text', text: blk.text };
+  });
+  return { stop_reason, content };
+}
+
+function buildReaderPromptBlock(rawReader) {
+  if (!rawReader || typeof rawReader !== 'object') return { rdr: null, text: '' };
+  const readIds = (Array.isArray(rawReader.read) ? rawReader.read : []).map(String).filter(id => BYID.has(id)).slice(0, 80);
+  const queueIds = (Array.isArray(rawReader.queue) ? rawReader.queue : []).map(String).filter(id => BYID.has(id)).slice(0, 50);
+  const lovedGenes = (Array.isArray(rawReader.lovedGenes) ? rawReader.lovedGenes : []).map(s => String(s).replace(/[\r\n]/g, ' ').trim().slice(0, 50)).filter(Boolean).slice(0, 8);
+  const klass = String(rawReader.klass || '').replace(/[\r\n]/g, ' ').trim().slice(0, 40);
+  const readSet = new Set(readIds), queueSet = new Set(queueIds);
+  if (!readSet.size && !queueSet.size && !lovedGenes.length) return { rdr: null, text: '' };
+  const readTitles = readIds.slice(0, 28).map(id => `${BYID.get(id).t} (${id})`).join(', ');
+  const queueTitles = queueIds.slice(0, 16).map(id => `${BYID.get(id).t} (${id})`).join(', ');
+  const lines = [
+    'Active Reader Genome (tailor your picks to this reader; do NOT recommend books already listed in Read unless asked to discuss or compare them):',
+    klass ? `- Reader class: ${klass}` : '',
+    lovedGenes.length ? `- Dominant loved Story DNA genes: ${lovedGenes.join(', ')}` : '',
+    readTitles ? `- Already read (${readSet.size}): ${readTitles}` : '',
+    queueTitles ? `- Currently in reading queue (${queueSet.size}): ${queueTitles}` : '',
+  ].filter(Boolean);
+  return { rdr: { readSet, queueSet }, text: lines.join('\n') };
+}
+
+function finalizeReplyText(rawText) {
+  const ids = [];
+  const clean = String(rawText || '').replace(/\s*\u2014\s*|\s+\u2013\s+/g, ', ')
+    .replace(/\[\[book:([\w.-]{1,100})\]\]/g, (m, id) => { if (!BYID.has(id)) return ''; if (!ids.includes(id)) ids.push(id); return m; })
+    .replace(/[ \t]{2,}/g, ' ').replace(/ ([,.!?])/g, '$1').trim();
+  const books = ids.slice(0, 8).map(id => { const x = BYID.get(id); return { id: x.id, t: x.t, a: x.a, y: x.y, cv: x.cv, cu: x.cu, g: x.g.slice(0, 3).map(gname) }; });
+  return { reply: clean || 'Sorry, I lost my place. Ask me again?', books };
+}
+
 export async function chat(req, res, { ip, send, body, secret, settings, limited, db, countUsage, checkSameOrigin }) {
   if (checkSameOrigin && !checkSameOrigin(req)) return send(res, 403, { error: 'forbidden' });
   if (limited(ip, 'c', 40)) return send(res, 429, { error: 'rate', message: 'You have asked a lot this hour. Try again in a bit.' });
@@ -219,7 +315,7 @@ export async function chat(req, res, { ip, send, body, secret, settings, limited
     } catch {}
   }
 
-  const b = await body(req, 40000);
+  const b = await body(req, 48000);
   const history = (Array.isArray(b.messages) ? b.messages : []).slice(-12)
     .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
     .map(m => ({ role: m.role, content: m.content.slice(0, 2000) }));
@@ -229,16 +325,79 @@ export async function chat(req, res, { ip, send, body, secret, settings, limited
   const ctx = typeof b.book === 'string' && BYID.get(b.book);
   if (ctx) messages[messages.length - 1].content = `(The reader is looking at ${ctx.t} by ${ctx.a}, id ${ctx.id}.)\n\n` + messages[messages.length - 1].content;
 
+  const { rdr, text: readerSys } = buildReaderPromptBlock(b.reader);
+  const wantStream = b.stream === true;
+
   await refresh(db);
   if (countUsage) await countUsage('chat');
 
   const seen = new Set();
+  const sysBlocks = [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }];
+  if (readerSys) sysBlocks.push({ type: 'text', text: readerSys });
+
   const baseParams = {
     model: s.chatModel || 'claude-sonnet-5-5',
     max_tokens: 2400,
-    system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+    system: sysBlocks,
     tools: TOOLS,
   };
+
+  if (wantStream) {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      'connection': 'keep-alive',
+      'x-accel-buffering': 'no',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+      'cross-origin-resource-policy': 'same-origin',
+    });
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 55000);
+    res.on('close', () => ac.abort());
+    const emit = obj => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); };
+
+    let text = '';
+    try {
+      for (let round = 0; round <= MAX_ROUNDS; round++) {
+        const payload = { ...baseParams, messages, ...(round === MAX_ROUNDS ? { tool_choice: { type: 'none' } } : {}) };
+        let roundText = '';
+        const r = await streamAnthropicRound(key, payload, ac.signal, delta => {
+          const cleanDelta = delta.replace(/\u2014/g, ', ');
+          roundText += cleanDelta;
+          emit({ type: 'delta', text: cleanDelta });
+        });
+        if (r.stop_reason === 'refusal') { text = 'I cannot help with that one, but ask me about any book in the library.'; break; }
+        const content = Array.isArray(r.content) ? r.content : [];
+        const uses = content.filter(c => c.type === 'tool_use');
+        text = roundText || content.filter(c => c.type === 'text').map(c => c.text).join('');
+        if (r.stop_reason !== 'tool_use' || !uses.length) break;
+        emit({ type: 'status', text: 'Scanning Story DNA shelves...' });
+        messages.push({ role: 'assistant', content });
+        messages.push({
+          role: 'user',
+          content: uses.map(u => {
+            let out;
+            try { out = runTool(u.name, u.input || {}, seen, rdr); } catch (e) { out = { error: 'tool failed' }; console.error('librarian tool', u.name, e.message); }
+            return { type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out), ...(out.error ? { is_error: true } : {}) };
+          }),
+        });
+      }
+      const { reply, books } = finalizeReplyText(text);
+      emit({ type: 'done', reply, books });
+    } catch (e) {
+      if (!ac.signal.aborted) {
+        console.error('librarian stream', e.status || '', e.message);
+        emit({ type: 'error', message: e.status === 429 ? 'The Librarian is busy. Try again in a moment.' : 'Something went wrong on my side. Try that again?' });
+      }
+    } finally {
+      clearTimeout(timer);
+      if (!res.writableEnded) res.end();
+    }
+    return;
+  }
+
   let text = '';
   try {
     for (let round = 0; round <= MAX_ROUNDS; round++) {
@@ -254,7 +413,7 @@ export async function chat(req, res, { ip, send, body, secret, settings, limited
         role: 'user',
         content: uses.map(u => {
           let out;
-          try { out = runTool(u.name, u.input || {}, seen); } catch (e) { out = { error: 'tool failed' }; console.error('librarian tool', u.name, e.message); }
+          try { out = runTool(u.name, u.input || {}, seen, rdr); } catch (e) { out = { error: 'tool failed' }; console.error('librarian tool', u.name, e.message); }
           return { type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out), ...(out.error ? { is_error: true } : {}) };
         }),
       });
@@ -265,12 +424,8 @@ export async function chat(req, res, { ip, send, body, secret, settings, limited
     return send(res, 502, { error: 'model' });
   }
 
-  const ids = [];
-  text = text.replace(/\s*\u2014\s*|\s+\u2013\s+/g, ', ')
-    .replace(/\[\[book:([\w.-]{1,100})\]\]/g, (m, id) => { if (!BYID.has(id)) return ''; if (!ids.includes(id)) ids.push(id); return m; })
-    .replace(/[ \t]{2,}/g, ' ').replace(/ ([,.!?])/g, '$1').trim();
-  const books = ids.slice(0, 8).map(id => { const x = BYID.get(id); return { id: x.id, t: x.t, a: x.a, y: x.y, cv: x.cv, g: x.g.slice(0, 3).map(gname) }; });
-  send(res, 200, { reply: text || 'Sorry, I lost my place. Ask me again?', books });
+  const { reply, books } = finalizeReplyText(text);
+  send(res, 200, { reply, books });
 }
 
 export { runTool as _runTool };

@@ -7,6 +7,9 @@
       const s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
     }
   }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  }
   if (window.claude) return;
   async function call(url, opts = {}) {
     const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(24000) : undefined;

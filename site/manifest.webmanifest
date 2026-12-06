@@ -1,0 +1,32 @@
+{
+  "name": "The Library: Discover Your Story DNA",
+  "short_name": "Story DNA",
+  "description": "Name a book, film, or game you loved. See the story genes inside it and find every book that shares them.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#03040C",
+  "theme_color": "#03040C",
+  "categories": ["books", "entertainment", "education"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

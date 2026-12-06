@@ -84,8 +84,8 @@ const HEADLINE_TAGS_TEXT = Object.entries(HEADLINE_TAGS).map(([k, v]) => `${k} (
 const FEEL_AXES_TEXT = "Action (1 = Quiet, 5 = Relentless); Weird (1 = Familiar, 5 = Deeply strange); Density (1 = Breezy, 5 = Thick); Pace (1 = Slow burn, 5 = Can't stop); Scale (1 = One city, 5 = Galactic)";
 
 const CHARACTER_ROLES = 'netrunner (Netrunner), marine (Void Marine), captain (Starship Captain), xeno (Xenobiologist), relic (Relic Hunter), ronin (Chrome Ronin), seer (Void Seer), ghost (Ghost Upload)';
-const CHARACTER_ORIGINS = 'Earthborn, Belter, Colony kid, Station rat, Lab-grown, Unknown signal';
-const CHARACTER_TOP = 'cyberpunk, space_opera, first_contact, megastructure, ancient_alien, lost_tech, deep_time, cosmic_horror, weird_bio, body_mod, mind_hack, consciousness_transfer, time_loop_or_travel, military_sf, power_armor, combat_heavy, crew_ensemble, heist_or_caper, noir_detective, dystopia_caste';
+const CHARACTER_ORIGINS = 'Earthborn, Belter, Colony kid, Station rat, Lab-grown, Unknown signal, Old library, Harbor fog, Gilded court, Frontier outpost';
+const CHARACTER_TOP = 'cyberpunk, space_opera, first_contact, megastructure, ancient_alien, lost_tech, deep_time, cosmic_horror, weird_bio, body_mod, mind_hack, consciousness_transfer, time_loop_or_travel, military_sf, power_armor, combat_heavy, crew_ensemble, heist_or_caper, noir_detective, dystopia_caste, epic_fantasy, grimdark, dark_academia, mystery_puzzle, psychological, espionage, gothic, folk_horror, historical_epic';
 
 const MODELS = {
   claude: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],

@@ -15,10 +15,17 @@ const html = fs.readFileSync(path.join(root, 'site/index.html'), 'utf8');
 const shim = fs.readFileSync(path.join(root, 'site/claude-shim.js'), 'utf8');
 const librarian = fs.readFileSync(path.join(root, 'site/librarian.js'), 'utf8');
 const observatory = fs.readFileSync(path.join(root, 'site/observatory.js'), 'utf8');
+const sw = fs.readFileSync(path.join(root, 'site/sw.js'), 'utf8');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'site/manifest.webmanifest'), 'utf8'));
 new vm.Script(shim, { filename: 'claude-shim.js' });
 new vm.Script(librarian, { filename: 'librarian.js' });
 new vm.Script(observatory, { filename: 'observatory.js' });
+new vm.Script(sw, { filename: 'sw.js' });
 assert.equal((observatory.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in site/observatory.js');
+assert.equal((librarian.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in site/librarian.js');
+assert.equal(manifest.display, 'standalone', 'Expected standalone PWA manifest');
+assert.ok(fs.existsSync(path.join(root, 'site/icon-192.png')) && fs.existsSync(path.join(root, 'site/icon-512.png')), 'Missing PWA icon PNGs');
+assert.ok(Buffer.byteLength(html, 'utf8') < 560000, `Expected slimmed index.html < 560KB, got ${Buffer.byteLength(html, 'utf8')}`);
 
 const scripts = [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.equal(scripts.length, 1, 'Expected exactly 1 inline script block in site/index.html');
