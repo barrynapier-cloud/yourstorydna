@@ -93,6 +93,7 @@ td{padding:9px 6px;border-bottom:1px solid #ffffff12;vertical-align:middle}td b{
         <label class="f">Gene tagging (Claude)<select id="s-tagModel"></select></label>
         <label class="f">Quick lookup (Claude)<select id="s-lookupModel"></select></label>
         <label class="f">Deep read (Claude)<select id="s-deepModel"></select></label>
+        <label class="f" style="grid-column:1/-1">Google OAuth Web Client ID (for Reader &amp; Admin Sign-In)<input type="text" id="s-googleClientId" placeholder="e.g. 79360446320-xxxx.apps.googleusercontent.com" autocomplete="off" spellcheck="false" style="height:42px;border-radius:11px;border:1.5px solid var(--line);background:#04050D;padding:0 12px"></label>
         <label class="chk"><input type="checkbox" id="s-scifiOnly">Sci-fi only</label>
         <div class="row" style="grid-column:1/-1"><button class="btn pri" type="submit">Save settings</button><span class="msg" id="setmsg" role="status" style="margin:0"></span></div>
       </form>
@@ -195,12 +196,13 @@ td{padding:9px 6px;border-bottom:1px solid #ffffff12;vertical-align:middle}td b{
   function settings(s) {
     const fill = (id, list, v) => { const el = $(id), all = list.includes(v) || !v ? list : [v, ...list]; el.innerHTML = all.map(x => `<option value="${esc(x)}">${esc(NAMES[x] || x)}</option>`).join(''); if (v) el.value = v; };
     $('s-dailyCap').value = s.dailyCap == null ? 200 : s.dailyCap; $('s-scifiOnly').checked = s.scifiOnly !== false;
+    $('s-googleClientId').value = s.googleClientId || '';
     fill('s-researchModel', MODELS.sonar, s.researchModel); fill('s-tagModel', MODELS.claude, s.tagModel); fill('s-lookupModel', MODELS.claude, s.lookupModel); fill('s-deepModel', MODELS.claude, s.deepModel);
   }
   $('set').addEventListener('submit', async e => {
     e.preventDefault(); const m = $('setmsg'), cap = Math.round(Number($('s-dailyCap').value));
     if (!(cap >= 0 && cap <= 5000)) return say(m, 'The cap must be between 0 and 5000.', 'bad');
-    try { const r = await api('/admin/settings', { method: 'PUT', body: { dailyCap: cap, scifiOnly: $('s-scifiOnly').checked, researchModel: $('s-researchModel').value, tagModel: $('s-tagModel').value, lookupModel: $('s-lookupModel').value, deepModel: $('s-deepModel').value } }); if (r.settings) settings(r.settings); say(m, 'Saved.', 'ok'); overview().catch(() => {}); }
+    try { const r = await api('/admin/settings', { method: 'PUT', body: { dailyCap: cap, scifiOnly: $('s-scifiOnly').checked, googleClientId: $('s-googleClientId').value.trim(), researchModel: $('s-researchModel').value, tagModel: $('s-tagModel').value, lookupModel: $('s-lookupModel').value, deepModel: $('s-deepModel').value } }); if (r.settings) settings(r.settings); say(m, 'Saved.', 'ok'); overview().catch(() => {}); }
     catch (err) { say(m, err.message, 'bad'); }
   });
 

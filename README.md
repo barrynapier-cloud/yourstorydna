@@ -10,15 +10,18 @@ The server checks this repo every minute and copies `site/` live, so **publishin
 
 Server setup (Hostinger VPS, Docker): project `library-web` runs Caddy with automatic HTTPS and the `sync` service that pulls this repo.
 
-## API (`api/`) & App v36 ("Streaming Genome Librarian, Blind Date, Fulfillment & PWA")
+## API (`api/`) & App v37 ("Google Cloud Accounts, Cross-Device Sync, Public DNA Passports & Real Friends")
 
 `api/server.js` runs on the VPS as the `api` service and is reachable at `/api/*`:
+- `GET /api/auth/me`, `POST /api/auth/google`, `POST /api/auth/logout`, `PUT /api/me/state`, `PUT /api/me/profile`: Real Google Identity Services RS256 sign-in, 90-day `HttpOnly` sessions (`sdna_user`), non-destructive local + cloud Story DNA merge, and debounced cross-device genome auto-sync.
+- `GET /u/<handle>` & `GET /api/passport/<handle>` & `GET /api/og?u=<handle>`: Permanent Public DNA Passports (`https://yourstorydna.com/u/<handle>`) with dynamic `1200x630` PNG Open Graph social preview cards, 1-tap Two-Reader DNA Splice, and 1-tap Friend connect.
+- `GET /api/friends/search`, `POST /api/friends/add`, `DELETE /api/friends/<handle>`, `POST /api/friends/send`, `POST /api/inbox/<id>/dismiss`: Real Friend shelves, live Story DNA affinity ranking, and a 1-tap Book Passing Inbox (`deploy/001_readers.sql`).
 - `POST /api/sample` runs validated Story DNA lookup & character prompts across 6 genres (Sci-fi, Fantasy, Thriller & mystery, Horror & weird, Literary fiction, Historical & adventure).
 - `POST /api/chat` powers **The Librarian** (`site/librarian.js`) over `api/library.json` (2,748 books, 524 genes + Vibes), supporting live SSE token streaming, active Reader Genome awareness (skips already-read books), and inline 1-tap `+ Queue` buttons.
 - `POST /api/media-dna` translates films, TV shows, anime, and games into Story DNA genes + matching books.
 - `POST /api/scan-shelf` extracts book spines/covers from bookshelf or Kindle photos via Claude Vision.
 - `GET /api/cover` resolves official high-res publisher book jackets (Apple Books `600x900` + Open Library) for newly researched books or fallback covers.
-- `GET /api/og` renders dynamic `1200x630` PNG Open Graph social preview cards (`@resvg/resvg-wasm` + bundled Unbounded/Manrope TTF fonts), and `GET /?splice=*|?book=*|?gene=*` injects personalized Open Graph & Twitter Card meta tags for link unfurling.
+- `GET /api/og` renders dynamic `1200x630` PNG Open Graph social preview cards (`@resvg/resvg-wasm` + bundled Unbounded/Manrope TTF fonts), and `GET /u/<handle>|/?u=*|?splice=*|?book=*|?gene=*` injects personalized Open Graph & Twitter Card meta tags for link unfurling.
 - `GET /api/books`, `GET /api/books/found`, `PUT /api/books/<id>` store and serve reader-researched books (`site_books`).
 - `site/data/catalog_extra.json` hydrates the 2,667-book extended catalog in parallel (`<link rel="preload">`) after `0ms` first paint from the 81-book inline Hero seed (`index.html` reduced from 956 KB to ~502 KB), while `site/manifest.webmanifest` + `site/sw.js` make The Library an installable, offline-capable PWA.
 - **Pick by Vibe** + **Blind Date with a Book** + **Get or Borrow** fulfillment links (Libby free library borrow, Bookshop.org, Kindle/Amazon, Audiobook, Open Library) + cross-genre Collector Card unlocks across all 6 genres.

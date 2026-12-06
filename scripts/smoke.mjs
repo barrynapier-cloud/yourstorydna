@@ -21,8 +21,16 @@ new vm.Script(shim, { filename: 'claude-shim.js' });
 new vm.Script(librarian, { filename: 'librarian.js' });
 new vm.Script(observatory, { filename: 'observatory.js' });
 new vm.Script(sw, { filename: 'sw.js' });
+const authJs = fs.readFileSync(path.join(root, 'api/auth.js'), 'utf8');
+const ogJs = fs.readFileSync(path.join(root, 'api/og.js'), 'utf8');
+const serverJs = fs.readFileSync(path.join(root, 'api/server.js'), 'utf8');
+const sqlMigration = fs.readFileSync(path.join(root, 'deploy/001_readers.sql'), 'utf8');
 assert.equal((observatory.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in site/observatory.js');
 assert.equal((librarian.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in site/librarian.js');
+assert.equal((authJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in api/auth.js');
+assert.equal((ogJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in api/og.js');
+assert.equal((serverJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in api/server.js');
+assert.equal((sqlMigration.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in deploy/001_readers.sql');
 assert.equal(manifest.display, 'standalone', 'Expected standalone PWA manifest');
 assert.ok(fs.existsSync(path.join(root, 'site/icon-192.png')) && fs.existsSync(path.join(root, 'site/icon-512.png')), 'Missing PWA icon PNGs');
 assert.ok(Buffer.byteLength(html, 'utf8') < 560000, `Expected slimmed index.html < 560KB, got ${Buffer.byteLength(html, 'utf8')}`);
@@ -47,6 +55,43 @@ const afterDataIdx = html.indexOf('// ---- fx: shared');
 assert.ok(afterDataIdx > 0, 'Missing fx section marker');
 const uiSlice = html.slice(afterDataIdx);
 assert.equal((uiSlice.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash (U+2014) in UI code');
+
+// 1b. Unit-verify non-destructive cloud/local genome merge, privacy-safe Passport JSON, and Passport 1200x630 PNG OG card
+const { mergeStates, buildPublicPassport } = await import(path.join(root, 'api/auth.js'));
+const { renderOgPng, injectShareMeta } = await import(path.join(root, 'api/og.js'));
+const tagSet = new Set(['cyberpunk', 'deep_time', 'first_contact', 'weird_bio', 'literary', 'space_opera']);
+const merged = mergeStates(
+  { books: ['hyperion', 'dune'], q: ['neuromancer'], love: { 'hyperion|deep_time': 1 } },
+  { books: ['neuromancer', 'blindsight'], q: ['annihilation'], love: { 'blindsight|first_contact': 1 }, me: { name: 'Barry', role: 'seer', genes: ['deep_time', 'cyberpunk'], photo: 'data:image/jpeg;base64,AAAA1234567890' } },
+  tagSet,
+  null
+);
+assert.deepEqual(merged.books, ['hyperion', 'dune', 'neuromancer', 'blindsight'], 'Expected non-destructive union of cloud + local books');
+assert.deepEqual(merged.q, ['annihilation'], 'Expected already-read books pruned from merged queue');
+assert.equal(merged.love['hyperion|deep_time'], 1);
+assert.equal(merged.love['blindsight|first_contact'], 1);
+assert.equal(merged.me?.name, 'Barry');
+
+const samplePassport = buildPublicPassport({
+  id: 'u_test1',
+  handle: 'barry',
+  name: 'Barry Napier',
+  email: 'private@example.com',
+  google_sub: 'secret_sub',
+  picture: '',
+  state: merged,
+  created_at: new Date().toISOString(),
+}, tagSet);
+assert.equal(samplePassport.email, undefined, 'Passport JSON must never expose email');
+assert.equal(samplePassport.google_sub, undefined, 'Passport JSON must never expose google_sub');
+assert.equal(samplePassport.me?.photo, undefined, 'Passport JSON must strip raw base64 selfie');
+assert.equal(samplePassport.booksCount, 4);
+
+const ppPng = await renderOgPng(new URLSearchParams('u=barry'), samplePassport);
+assert.ok(ppPng.length > 20000 && ppPng[0] === 0x89 && ppPng[1] === 0x50, 'Invalid Passport OG PNG');
+const ppMetaHtml = injectShareMeta(html, new URLSearchParams('u=barry'), 'https://yourstorydna.com', samplePassport);
+assert.ok(ppMetaHtml.includes('Barry Napier (@barry) · Story DNA Passport'), 'Missing Passport OG title in /u/barry HTML');
+assert.ok(ppMetaHtml.includes('https://yourstorydna.com/api/og?u=barry'), 'Missing Passport og:image URL');
 
 // 2. Spin up api/server.js on ephemeral port and verify security hardening
 const TEST_PORT = 18941;
@@ -96,14 +141,21 @@ try {
   assert.ok(shHtml.includes('Splice your Story DNA with Barry (Void Seer)'), 'Missing dynamic OG title on /?splice=');
   assert.ok(shHtml.includes('https://yourstorydna.com/api/og?splice='), 'Missing dynamic og:image URL on /?splice=');
 
-  // Check CSRF rejection on /api/media-dna and /api/chat
-  for (const ep of ['/api/sample', '/api/media-dna', '/api/chat', '/api/scan-shelf']) {
+  // Check /u/:handle SSR route and /api/og?u=:handle fallback PNG
+  const uRes = await fetch(`http://127.0.0.1:${TEST_PORT}/u/demo_reader`);
+  assert.equal(uRes.status, 200, 'Expected /u/:handle to serve 200 app shell');
+  const uOgRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/og?u=demo_reader`);
+  assert.equal(uOgRes.status, 200);
+  assert.equal(uOgRes.headers.get('content-type'), 'image/png');
+
+  // Check CSRF rejection on /api/sample, /api/media-dna, /api/chat, /api/scan-shelf, and reader auth/sync/friend mutations
+  for (const [ep, method] of [['/api/sample', 'POST'], ['/api/media-dna', 'POST'], ['/api/chat', 'POST'], ['/api/scan-shelf', 'POST'], ['/api/auth/google', 'POST'], ['/api/friends/add', 'POST'], ['/api/friends/send', 'POST'], ['/api/me/state', 'PUT']]) {
     const r = await fetch(`http://127.0.0.1:${TEST_PORT}${ep}`, {
-      method: 'POST',
+      method,
       headers: { 'content-type': 'application/json', origin: 'https://evil.example.com' },
       body: JSON.stringify({ q: 'test' }),
     });
-    assert.equal(r.status, 403, `Expected 403 on cross-origin POST ${ep}`);
+    assert.equal(r.status, 403, `Expected 403 on cross-origin ${method} ${ep}`);
   }
 
   // Check null JSON body handling (must return 400/503, never 500 TypeError)

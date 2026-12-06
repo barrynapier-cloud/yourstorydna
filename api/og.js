@@ -71,7 +71,28 @@ function labelFor(slug) {
   return TAG_NAMES[slug] || GENE.get(slug)?.n || String(slug || '').replace(/_/g, ' ');
 }
 
-function parseCardModel(sp) {
+function parseCardModel(sp, passport = null) {
+  if (passport && passport.handle) {
+    const pillLabels = (passport.topGenes || ['literary', 'cyberpunk', 'deep_time']).slice(0, 5).map(labelFor);
+    const favs = (passport.favTitles || []).slice(0, 3);
+    return {
+      kind: 'passport',
+      kicker: `STORY DNA PASSPORT  ·  @${String(passport.handle).toUpperCase()}`,
+      headline: `${passport.name} (${passport.title || 'Voyager'})`,
+      sub: favs.length
+        ? `Level ${passport.lv} ${passport.rar} Reader · ${passport.booksCount} books sequenced including ${favs.join(', ')}. Open to compare & splice your Story DNA.`
+        : `Level ${passport.lv} ${passport.rar} Reader on The Library. Open to compare Story DNA genes and find Bridge Books to read together.`,
+      pills: pillLabels,
+      badgeTop: `${String(passport.rar || 'READER').toUpperCase()} CARD`,
+      badgeBig: `LV ${passport.lv || 1}`,
+      badgeSub: `${passport.booksCount || 0} ${passport.booksCount === 1 ? 'BOOK' : 'BOOKS'} IN DNA`,
+      accentA: '#5CE1FF',
+      accentB: '#B79CFF',
+      ogTitle: `${passport.name} (@${passport.handle}) · Story DNA Passport`,
+      ogDesc: `Level ${passport.lv} ${passport.title || 'Reader'} (${pillLabels.slice(0, 3).join(', ')}). Compare shelves and splice your Story DNA on The Library.`,
+    };
+  }
+
   const spliceRaw = sp.get('splice');
   const bookId = sp.get('book');
   const geneSlug = sp.get('gene');
@@ -282,13 +303,13 @@ function buildSvg(m) {
 </svg>`;
 }
 
-export async function renderOgPng(searchParams) {
-  const key = searchParams.toString().slice(0, 400);
+export async function renderOgPng(searchParams, passport = null) {
+  const key = (passport && passport.handle ? `u:${passport.handle}:${passport.booksCount}:${passport.lv}` : searchParams.toString()).slice(0, 400);
   const hit = PNG_CACHE.get(key);
   if (hit) return hit;
 
   await ensureWasm();
-  const model = parseCardModel(searchParams);
+  const model = parseCardModel(searchParams, passport);
   const svg = buildSvg(model);
   const resvg = new Resvg(svg, {
     fitTo: { mode: 'width', value: 1200 },
@@ -307,16 +328,25 @@ export async function renderOgPng(searchParams) {
   return png;
 }
 
-export function buildShareMeta(searchParams, baseOrigin = 'https://yourstorydna.com') {
-  const m = parseCardModel(searchParams);
+export function buildShareMeta(searchParams, baseOrigin = 'https://yourstorydna.com', passport = null) {
+  const m = parseCardModel(searchParams, passport);
+  if (passport && passport.handle) {
+    const h = encodeURIComponent(passport.handle);
+    return {
+      title: m.ogTitle,
+      description: m.ogDesc,
+      imageUrl: `${baseOrigin}/api/og?u=${h}`,
+      pageUrl: `${baseOrigin}/u/${h}`,
+    };
+  }
   const qs = searchParams.toString();
   const imgUrl = `${baseOrigin}/api/og${qs ? '?' + qs : ''}`;
   const pageUrl = `${baseOrigin}/${qs ? '?' + qs : ''}`;
   return { title: m.ogTitle, description: m.ogDesc, imageUrl: imgUrl, pageUrl };
 }
 
-export function injectShareMeta(html, searchParams, baseOrigin = 'https://yourstorydna.com') {
-  const { title, description, imageUrl, pageUrl } = buildShareMeta(searchParams, baseOrigin);
+export function injectShareMeta(html, searchParams, baseOrigin = 'https://yourstorydna.com', passport = null) {
+  const { title, description, imageUrl, pageUrl } = buildShareMeta(searchParams, baseOrigin, passport);
   const t = escXml(title), d = escXml(description), im = escXml(imageUrl), u = escXml(pageUrl);
   return html
     .replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`)

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import pg from 'pg';
 import { chat, librarianInfo, GENE, rankByGenes, matchExtractedSpines, refresh as refreshLibrary } from './chat.js';
 import { renderOgPng, injectShareMeta } from './og.js';
+import { handleReaderRoutes, getPassportByHandle } from './auth.js';
 
 const env = process.env;
 const PORT = +(env.PORT || 8080);
@@ -91,7 +92,7 @@ const MODELS = {
   claude: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
   research: ['sonar', 'sonar-pro', 'sonar-reasoning-pro'],
 };
-const DEFAULTS = { dailyCap: 200, scifiOnly: false, researchModel: 'sonar', tagModel: 'claude-sonnet-5-5', lookupModel: 'claude-haiku-5-5', deepModel: 'claude-haiku-5-5', chatModel: 'claude-sonnet-5-5', chatCap: 1000 };
+const DEFAULTS = { dailyCap: 200, scifiOnly: false, researchModel: 'sonar', tagModel: 'claude-sonnet-5-5', lookupModel: 'claude-haiku-5-5', deepModel: 'claude-haiku-5-5', chatModel: 'claude-sonnet-5-5', chatCap: 1000, googleClientId: '' };
 const KEY_ENV = { anthropic: 'ANTHROPIC_API_KEY', perplexity: 'PERPLEXITY_API_KEY' };
 
 const SEC_HEADERS = {
@@ -585,8 +586,14 @@ async function googleKeys(force = false) {
   const j = await r.json();
   jwks = { keys: j.keys || [], at: Date.now() }; return jwks.keys;
 }
-async function verifyGoogle(token) {
-  if (typeof token !== 'string' || token.length > 4096) return null;
+async function getGoogleClientId() {
+  if (GOOGLE_CLIENT_ID) return GOOGLE_CLIENT_ID;
+  const st = await settings();
+  return String(st.googleClientId || '').trim();
+}
+async function verifyGoogle(token, expectedClientId = '') {
+  const aud = expectedClientId || (await getGoogleClientId());
+  if (!aud || typeof token !== 'string' || token.length > 4096) return null;
   const parts = token.split('.'); if (parts.length !== 3) return null;
   const [h, p, sig] = parts;
   const head = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'));
@@ -597,7 +604,7 @@ async function verifyGoogle(token) {
   if (!jwk) return null;
   const ok = crypto.verify('RSA-SHA256', Buffer.from(h + '.' + p), crypto.createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(sig, 'base64url'));
   if (!ok) return null;
-  if (claims.aud !== GOOGLE_CLIENT_ID || !['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)) return null;
+  if (claims.aud !== aud || !['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)) return null;
   const now = Date.now();
   if (!(claims.exp * 1000 > now) || (claims.nbf && claims.nbf * 1000 > now + 60e3) || claims.email_verified !== true) return null;
   return claims;
@@ -625,12 +632,14 @@ async function admin(req, res, ip, path) {
 
   if (path === '/api/admin/config' && M === 'GET') {
     const s = await session(req);
-    return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID || null, signedIn: !!s, ...(s ? { email: s.email } : {}) });
+    const cid = await getGoogleClientId();
+    return send(res, 200, { googleClientId: cid || null, signedIn: !!s, ...(s ? { email: s.email } : {}) });
   }
   if (path === '/api/admin/login' && M === 'POST') {
-    if (!GOOGLE_CLIENT_ID || !ADMIN_EMAILS.length) return send(res, 503, { error: 'notconfigured' });
+    const cid = await getGoogleClientId();
+    if (!cid || !ADMIN_EMAILS.length) return send(res, 503, { error: 'notconfigured' });
     const { credential } = await body(req, 8000);
-    let claims = null; try { claims = await verifyGoogle(credential); } catch (e) { console.error('google', e.message); }
+    let claims = null; try { claims = await verifyGoogle(credential, cid); } catch (e) { console.error('google', e.message); }
     if (!claims) return send(res, 401, { error: 'auth' });
     const email = String(claims.email).toLowerCase();
     if (!ADMIN_EMAILS.includes(email)) return send(res, 403, { error: 'notadmin' });
@@ -655,8 +664,10 @@ async function admin(req, res, ip, path) {
     const days = (await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS day, sum(n)::int AS n FROM site_usage WHERE day > current_date - 7 GROUP BY day ORDER BY day`)).rows;
     const c = (await db.query(`SELECT count(*)::int books, count(*) FILTER (WHERE data->>'custom'='1')::int researched,
       count(*) FILTER (WHERE data->>'custom'='1' AND data->>'unv'='1')::int unverified FROM site_books`)).rows[0];
+    let usersCount = 0;
+    try { usersCount = (await db.query('SELECT count(*)::int n FROM site_users')).rows[0].n; } catch {}
     const st = await settings();
-    return send(res, 200, { me, keys, settings: st, usage: { today: await usageToday(), cap: st.dailyCap, days }, counts: { ...c, users: 0 } });
+    return send(res, 200, { me, keys, settings: st, usage: { today: await usageToday(), cap: st.dailyCap, days }, counts: { ...c, users: usersCount } });
   }
   if (path === '/api/admin/keys' && M === 'PUT') {
     if (!ENC_KEY) return send(res, 503, { error: 'nosecret' });
@@ -681,6 +692,11 @@ async function admin(req, res, ip, path) {
     if ('dailyCap' in p) { const n = Math.round(+p.dailyCap); if (!(n >= 0 && n <= 5000)) return send(res, 400, { error: 'dailyCap' }); next.dailyCap = n; }
     if ('chatCap' in p) { const n = Math.round(+p.chatCap); if (!(n >= 0 && n <= 20000)) return send(res, 400, { error: 'chatCap' }); next.chatCap = n; }
     if ('scifiOnly' in p) next.scifiOnly = !!p.scifiOnly;
+    if ('googleClientId' in p) {
+      const gid = String(p.googleClientId || '').trim();
+      if (gid && !/^[0-9]+-[a-z0-9_.-]+\.apps\.googleusercontent\.com$/i.test(gid)) return send(res, 400, { error: 'googleClientId', message: 'Must end with .apps.googleusercontent.com' });
+      next.googleClientId = gid;
+    }
     if ('researchModel' in p) { if (!MODELS.research.includes(p.researchModel)) return send(res, 400, { error: 'researchModel' }); next.researchModel = p.researchModel; }
     for (const k of ['tagModel', 'lookupModel', 'deepModel', 'chatModel']) if (k in p) { if (!MODELS.claude.includes(p[k])) return send(res, 400, { error: k }); next[k] = p[k]; }
     for (const [k, v] of Object.entries(next)) await db.query('INSERT INTO site_settings(name, value) VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET value=EXCLUDED.value', [k, JSON.stringify(v)]);
@@ -697,8 +713,26 @@ async function admin(req, res, ip, path) {
     if (M === 'POST') { const { unv } = await body(req, 200); await db.query(`UPDATE site_books SET data = jsonb_set(data, '{unv}', to_jsonb($2::int)), updated_at=now() WHERE id=$1`, [m[1], unv ? 1 : 0]); return send(res, 200, { ok: true }); }
     if (M === 'DELETE') { await db.query('DELETE FROM site_books WHERE id=$1', [m[1]]); return send(res, 200, { ok: true }); }
   }
-  if (path === '/api/admin/users' && M === 'GET') return send(res, 200, { enabled: false, users: [] });
-  if (/^\/api\/admin\/users\/[^/]+$/.test(path) && M === 'POST') return send(res, 409, { error: 'disabled', message: 'Reader sign-in is not built yet' });
+  if (path === '/api/admin/users' && M === 'GET') {
+    const r = await db.query('SELECT id, email, name, handle, blocked, created_at, last_seen_at FROM site_users ORDER BY created_at DESC LIMIT 500');
+    return send(res, 200, {
+      enabled: true,
+      users: r.rows.map(u => ({
+        id: u.id,
+        email: u.email,
+        name: `${u.name || 'Reader'} (@${u.handle})`,
+        blocked: !!u.blocked,
+        createdAt: +new Date(u.created_at),
+        lastSeen: +new Date(u.last_seen_at),
+      })),
+    });
+  }
+  if ((m = path.match(/^\/api\/admin\/users\/(u_[a-f0-9]{10,40})$/)) && M === 'POST') {
+    const { blocked } = await body(req, 500);
+    await db.query('UPDATE site_users SET blocked = $2 WHERE id = $1', [m[1], !!blocked]);
+    if (blocked) await db.query('DELETE FROM site_user_sessions WHERE user_id = $1', [m[1]]);
+    return send(res, 200, { ok: true });
+  }
   send(res, 404, { error: 'not found' });
 }
 
@@ -722,10 +756,13 @@ const server = http.createServer(async (req, res) => {
   try { parsedUrl = new URL(req.url || '/', 'http://x'); } catch { return send(res, 400, { error: 'bad url' }); }
   const path = parsedUrl.pathname;
   try {
-    if (path === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const um = path.match(/^\/u\/([a-zA-Z0-9_-]{2,26})\/?$/);
+    if ((path === '/' || um) && (req.method === 'GET' || req.method === 'HEAD')) {
       const html = loadSiteHtml();
       if (!html) return send(res, 404, { error: 'not found' });
-      const outHtml = injectShareMeta(html, parsedUrl.searchParams, 'https://yourstorydna.com');
+      const uHandle = um ? um[1] : (parsedUrl.searchParams.get('u') || '');
+      const passport = uHandle && db && (await ensure()) ? await getPassportByHandle(db, uHandle, TAG_SET) : null;
+      const outHtml = injectShareMeta(html, parsedUrl.searchParams, 'https://yourstorydna.com', passport);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-cache',
@@ -749,7 +786,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (path === '/api/og' && (req.method === 'GET' || req.method === 'HEAD')) {
       if (limited(ip, 'og', 180)) return send(res, 429, { error: 'rate' });
-      const png = await renderOgPng(parsedUrl.searchParams);
+      const uHandle = parsedUrl.searchParams.get('u') || '';
+      const passport = uHandle && db && (await ensure()) ? await getPassportByHandle(db, uHandle, TAG_SET) : null;
+      const png = await renderOgPng(parsedUrl.searchParams, passport);
       res.writeHead(200, {
         'content-type': 'image/png',
         'content-length': String(png.length),
@@ -767,6 +806,12 @@ const server = http.createServer(async (req, res) => {
     if (path === '/api/media-dna' && req.method === 'POST') return await mediaDna(req, res, ip);
     if (path === '/api/scan-shelf' && req.method === 'POST') return await scanShelf(req, res, ip);
     if (path === '/api/chat' && req.method === 'POST') return await chat(req, res, { ip, send, body, secret, settings, limited, db, countUsage, checkSameOrigin });
+    if (path.startsWith('/api/auth/') || path.startsWith('/api/me/') || path.startsWith('/api/passport/') || path.startsWith('/api/friends') || path.startsWith('/api/inbox/')) {
+      return await handleReaderRoutes(req, res, {
+        path, parsedUrl, ip, db, ensure, send, body, limited, checkSameOrigin, cookies,
+        verifyGoogle, getGoogleClientId, tagSet: TAG_SET, sanitizeBookPayload, allowLocal: ALLOW_LOCAL,
+      });
+    }
     if (path.startsWith('/api/admin/')) return await admin(req, res, ip, path);
     if (path === '/api/books/found' && req.method === 'GET') return await foundBooks(res);
     const m = path.match(/^\/api\/books(?:\/([^/]+))?$/);

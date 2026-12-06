@@ -167,6 +167,26 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
 .sp-stage{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center;background:#040610;border:1px solid #ffffff18;border-radius:16px;padding:14px;margin-bottom:16px}
 .sp-stage canvas{width:150px;height:190px;display:block}
 @media (max-width:580px){.sp-stage{grid-template-columns:1fr;justify-items:center}.sp-stage canvas{height:140px}}
+.pp-hero{display:grid;grid-template-columns:68px minmax(0,1fr);gap:16px;align-items:center;background:radial-gradient(120% 95% at 15% 0%,#162a58aa,#040610 72%);border:1px solid #5CE1FF44;border-radius:18px;padding:16px;margin-bottom:14px}
+.pp-ava{width:68px;height:68px;border-radius:50%;object-fit:cover;border:2px solid #5CE1FF;display:grid;place-items:center;font:900 28px/1 Unbounded,sans-serif;color:#fff;background:linear-gradient(135deg,#18346e,#3b1d5e)}
+.pp-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.pp-pill{font:800 11px/1 Manrope,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border-radius:999px;background:#5CE1FF1f;border:1px solid #5CE1FF66;color:#5CE1FF}
+.pp-pill.rar{background:#FF4FD81a;border-color:#FF4FD866;color:#FF9CE8}
+.pp-acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.pp-acts button{flex:1 1 auto;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #ffffff28;background:#ffffff0c;color:#fff;font:800 13px/1 Manrope,sans-serif;cursor:pointer;transition:background .16s,border-color .16s,color .16s}
+.pp-acts button.pri{background:#5CE1FF;border-color:#5CE1FF;color:#040610;font-family:Unbounded,sans-serif}
+.pp-acts button.pri:hover{background:#fff;border-color:#fff}
+.pp-acts button.ok{background:#7CE6B824;border-color:#7CE6B888;color:#9FF5CE}
+.pp-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:12px;margin-top:10px}
+.pp-bk{display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.pp-bk .cv{width:100%;aspect-ratio:2/3;border-radius:8px;box-shadow:0 10px 24px #000b}
+.pp-bk small{font:700 12px/1.25 Manrope,sans-serif;color:#DCE5FF;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.au-card{background:#040610;border:1px solid #ffffff1f;border-radius:16px;padding:18px;display:grid;gap:14px}
+.au-field{display:grid;gap:5px}
+.au-field span{font:800 11.5px/1 Manrope,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#AEB9DA}
+.au-field input{height:46px;border-radius:11px;border:1.5px solid #ffffff26;background:#080C1F;color:#fff;padding:0 14px;font:600 16px Manrope,sans-serif;outline:none}
+.au-field input:focus{border-color:#5CE1FF}
+.au-gbtn{display:flex;justify-content:center;align-items:center;min-height:52px;padding:6px 0}
 `;
 
   function injectStyles() {
@@ -798,7 +818,10 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
   function openHeroPosterModal(app) {
     if (!app.S.me) return false;
     const c = app.cdModel(), who = app.S.me.name || 'Reader', rarName = c.rar ? c.rar[1] : 'Reader';
-    const text = `My reader card on The Library: ${who}, ${c.title} (LV ${c.lv} ${rarName}). https://yourstorydna.com/?splice=${encodeURIComponent(encodeMySplice(app))}`;
+    const shareUrl = app.isCloudUser && app.isCloudUser()
+      ? `https://yourstorydna.com/u/${encodeURIComponent(app.S.user.handle)}`
+      : `https://yourstorydna.com/?splice=${encodeURIComponent(encodeMySplice(app))}`;
+    const text = `My reader card on The Library: ${who}, ${c.title} (LV ${c.lv} ${rarName}). ${shareUrl}`;
     const last = document.activeElement, im = new Image();
     const show = img => {
       document.querySelectorAll('#shr').forEach(e => e.remove());
@@ -828,11 +851,336 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     return true;
   }
 
+  // ---------- Cloud Accounts, Debounced Genome Sync, Public DNA Passports & Real Friends ----------
+  let googleClientId = null, gisPromise = null, syncTimer = 0, syncDirty = false, searchTimer = 0;
+
+  function loadGoogleGis() {
+    if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve(window.google);
+    if (gisPromise) return gisPromise;
+    gisPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.defer = true;
+      s.onload = () => resolve(window.google);
+      s.onerror = () => { gisPromise = null; reject(new Error('gis load failed')); };
+      document.head.appendChild(s);
+    });
+    return gisPromise;
+  }
+
+  async function pushCloudStateNow(app, keepalive = false) {
+    if (!app || !app.isCloudUser || !app.isCloudUser()) return;
+    syncDirty = false;
+    clearTimeout(syncTimer);
+    try {
+      await fetch('/api/me/state', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        keepalive,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: app.exportState() }),
+      });
+    } catch {}
+  }
+
+  function scheduleCloudSync(app) {
+    if (!app || !app.isCloudUser || !app.isCloudUser()) return;
+    syncDirty = true;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => pushCloudStateNow(app, false), 900);
+  }
+
+  function searchReaders(q = '') {
+    const app = window.SDNA;
+    if (!app || !app.isCloudUser || !app.isCloudUser()) return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/friends/search?q=${encodeURIComponent(String(q || '').trim())}`, { credentials: 'same-origin' });
+        const j = await r.json();
+        if (r.ok && j && Array.isArray(j.readers)) app.setReaderPool(j.readers);
+      } catch {}
+    }, q ? 200 : 10);
+  }
+
+  function openAuthModal(mode = 'auto') {
+    const app = window.SDNA; if (!app) return;
+    injectStyles();
+    document.querySelectorAll('.obv-back,#cardpop,.lvl').forEach(e => e.remove());
+    const signedIn = app.isCloudUser && app.isCloudUser();
+    const wrap = document.createElement('div'); wrap.className = 'obv-back';
+    wrap.innerHTML = `<div class="obv-box" style="width:min(540px,100%)" role="dialog" aria-modal="true" aria-label="${signedIn ? 'Reader Account & Passport' : 'Sign in with Google'}">
+      <i class="obv-grab" aria-hidden="true"></i>
+      <div class="obv-head"><div><p class="obv-kick">${signedIn ? 'Cloud Genome Active' : 'Cross-Device Sync & Friends'}</p><h2>${signedIn ? `@${esc(app.S.user.handle)}` : 'Save your Story DNA'}</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
+      <div id="auBody"></div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('.obv-x')) close(); });
+    wireSheetSwipe(wrap.querySelector('.obv-box'), close);
+    const body = wrap.querySelector('#auBody');
+
+    if (signedIn && mode !== 'signin') {
+      const u = app.S.user;
+      const passportUrl = `https://yourstorydna.com/u/${encodeURIComponent(u.handle)}`;
+      body.innerHTML = `<div class="au-card">
+        <div style="display:flex;gap:12px;align-items:center">
+          ${u.picture ? `<img src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #5CE1FF">` : `<i class="pp-ava" style="width:52px;height:52px;font-size:21px;font-style:normal">${esc((u.name || u.handle || 'R')[0].toUpperCase())}</i>`}
+          <div style="min-width:0"><b style="display:block;font:800 17px/1.2 Unbounded,sans-serif;color:#fff">${esc(u.name)}</b><span style="font-size:13px;color:#AEB9DA">${esc(u.email || '')}</span></div>
+        </div>
+        <div class="au-field"><span>Display Name</span><input id="auName" type="text" maxlength="60" value="${esc(u.name || '')}"></div>
+        <div class="au-field"><span>Public Passport @handle</span><input id="auHandle" type="text" maxlength="24" value="${esc(u.handle || '')}"></div>
+        <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:#DCE5FF;cursor:pointer"><input id="auPub" type="checkbox" ${u.isPublic !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:#5CE1FF"><span>Allow anyone with <b>yourstorydna.com/u/${esc(u.handle)}</b> to view &amp; splice my Story DNA</span></label>
+        <p id="auMsg" style="margin:0;font-size:13px;color:#7CE6B8;display:none"></p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" class="obv-pri" id="auSave">Save Profile</button>
+          <button type="button" class="obv-chip" id="auViewPp">View My Passport</button>
+          <button type="button" class="obv-chip" id="auCopyPp">Copy Passport Link</button>
+        </div>
+        <div style="border-top:1px solid #ffffff17;padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <span style="font-size:12.5px;color:#AEB9DA">${app.S.books.length} books &amp; ${app.S.q.length} queued synced to cloud</span>
+          <button type="button" class="obv-chip" id="auLogout" style="color:#FF9AB8;border-color:#FF86B844">Sign out</button>
+        </div>
+      </div>`;
+      const msgEl = body.querySelector('#auMsg');
+      body.querySelector('#auSave').onclick = async () => {
+        const name = body.querySelector('#auName').value.trim();
+        const handle = body.querySelector('#auHandle').value.trim().toLowerCase().replace(/^@/, '');
+        const isPublic = body.querySelector('#auPub').checked;
+        const r = await fetch('/api/me/profile', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, handle, isPublic }),
+        });
+        const j = await r.json().catch(() => ({}));
+        msgEl.style.display = 'block';
+        if (!r.ok) { msgEl.style.color = '#FF86B8'; msgEl.textContent = j.message || 'Could not update profile.'; return; }
+        app.S.user = j.user;
+        app.S.save();
+        app.head();
+        if (app.step !== 'land') app.render();
+        msgEl.style.color = '#7CE6B8';
+        msgEl.textContent = `Saved! Your passport is live at yourstorydna.com/u/${j.user.handle}`;
+      };
+      body.querySelector('#auViewPp').onclick = () => { close(); openPassportModal(app.S.user.handle); };
+      body.querySelector('#auCopyPp').onclick = () => app.copy(`https://yourstorydna.com/u/${encodeURIComponent(app.S.user.handle)}`, `Passport link copied (yourstorydna.com/u/${app.S.user.handle}).`);
+      body.querySelector('#auLogout').onclick = async () => {
+        await pushCloudStateNow(app, false);
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+        app.clearCloudSession();
+        close();
+        app.toast('Signed out on this device. Your local shelf is still here.');
+      };
+      return;
+    }
+
+    const lovedN = Object.keys(app.S.love || {}).filter(k => app.S.love[k]).length;
+    let inviteH = '';
+    try { inviteH = sessionStorage.getItem('sdna_invite') || ''; } catch {}
+    body.innerHTML = `<div class="au-card">
+      <p style="margin:0;color:#DCE5FF;font-size:14.5px;line-height:1.48">Sign in with Google to back up your Story DNA to the cloud, sync seamlessly between phone and laptop, claim your permanent <b>yourstorydna.com/u/@handle</b> passport, and pass books to friends.</p>
+      <div class="obv-bridge" style="margin:0">
+        <b>${app.S.books.length ? `${app.S.books.length} ${app.S.books.length === 1 ? 'book' : 'books'} &amp; ${lovedN} loved ${lovedN === 1 ? 'gene' : 'genes'} ready to merge` : 'Non-destructive cloud sync'}</b>
+        <span>Everything on this device merges safely with your cloud shelf. Zero books, queues, or collector cards are ever overwritten.</span>
+        ${inviteH ? `<span style="display:block;margin-top:6px;color:#7CE6B8;font-weight:700">Invited by @${esc(inviteH)}: signing in connects you as friends automatically.</span>` : ''}
+      </div>
+      <div class="au-gbtn" id="auGoogleSlot"><span style="font-size:13px;color:#AEB9DA">Loading Google Sign-In...</span></div>
+      <p id="auSignErr" style="margin:0;font-size:13px;color:#FF86B8;text-align:center;display:none"></p>
+    </div>`;
+
+    const slot = body.querySelector('#auGoogleSlot'), errEl = body.querySelector('#auSignErr');
+    (async () => {
+      if (!googleClientId) {
+        try {
+          const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+          const j = await r.json();
+          if (j && j.googleClientId) googleClientId = j.googleClientId;
+        } catch {}
+      }
+      if (!googleClientId) {
+        slot.innerHTML = `<div style="text-align:center;padding:8px 10px;background:#ffffff08;border:1px dashed #ffffff26;border-radius:12px;width:100%">
+          <b style="display:block;color:#FFC857;font-size:13.5px;margin-bottom:4px">One-time Google Client ID setup needed</b>
+          <span style="font-size:12.5px;color:#AEB9DA;display:block;margin-bottom:10px">Paste your Google OAuth Web Client ID in <b>/admin/</b> Settings (or set <code>GOOGLE_CLIENT_ID</code>) to activate 1-tap Google Sign-In.</span>
+          <a href="/admin/" style="display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:999px;background:#5CE1FF22;border:1px solid #5CE1FF66;color:#5CE1FF;text-decoration:none;font:800 12px/1 Manrope,sans-serif">Open /admin/ Settings &rarr;</a>
+        </div>`;
+        return;
+      }
+      try {
+        const g = await loadGoogleGis();
+        g.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: async resp => {
+            if (!resp || !resp.credential) return;
+            slot.innerHTML = `<span style="color:#5CE1FF;font-weight:700">Verifying &amp; syncing your Story DNA...</span>`;
+            errEl.style.display = 'none';
+            try {
+              const res = await fetch('/api/auth/google', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ credential: resp.credential, localState: app.exportState(), inviteHandle: inviteH }),
+              });
+              const j = await res.json().catch(() => ({}));
+              if (!res.ok || !j.ok) {
+                errEl.style.display = 'block';
+                errEl.textContent = j.message || 'Sign-in could not be completed.';
+                openAuthModal('signin');
+                return;
+              }
+              try { sessionStorage.removeItem('sdna_invite'); } catch {}
+              app.applyCloudSession({ ...j, enterPlay: true });
+              searchReaders('');
+              close();
+              app.toast(`Signed in as @${j.user.handle}. Your Story DNA is synced.`);
+            } catch {
+              errEl.style.display = 'block';
+              errEl.textContent = 'Network error while signing in. Please try again.';
+            }
+          },
+        });
+        slot.innerHTML = '';
+        g.accounts.id.renderButton(slot, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });
+      } catch {
+        slot.innerHTML = `<span style="color:#FF86B8;font-size:13px">Could not reach Google Sign-In. Check connection or content blockers.</span>`;
+      }
+    })();
+  }
+
+  async function openPassportModal(rawHandle) {
+    const app = window.SDNA; if (!app) return;
+    const handle = String(rawHandle || '').trim().replace(/^@/, '');
+    if (!handle) return;
+    injectStyles();
+    document.querySelectorAll('.obv-back,#cardpop,.lvl').forEach(e => e.remove());
+
+    const wrap = document.createElement('div'); wrap.className = 'obv-back';
+    wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Story DNA Passport">
+      <i class="obv-grab" aria-hidden="true"></i>
+      <div class="obv-head"><div><p class="obv-kick">Story DNA Passport</p><h2>@${esc(handle)}</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
+      <div id="ppBody"><p style="color:#5CE1FF;font-weight:700">Loading @${esc(handle)}'s Story DNA passport...</p></div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const close = () => {
+      wrap.remove();
+      if (location.pathname.startsWith('/u/')) {
+        try { history.replaceState(null, '', '/'); } catch {}
+      }
+    };
+    wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('.obv-x')) close(); });
+    wireSheetSwipe(wrap.querySelector('.obv-box'), close);
+
+    const body = wrap.querySelector('#ppBody');
+    try {
+      const r = await fetch(`/api/passport/${encodeURIComponent(handle)}`, { credentials: 'same-origin' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j || !j.passport) {
+        body.innerHTML = `<div class="au-card"><p style="margin:0;color:#FF9AB8;font-weight:700">No public Story DNA passport found for @${esc(handle)}.</p><p style="margin:0;color:#AEB9DA;font-size:14px">Check the handle spelling, or ask your friend to enable their Public Passport in Account settings.</p></div>`;
+        return;
+      }
+      const p = j.passport;
+      const isSelf = app.isCloudUser() && app.S.user.handle.toLowerCase() === p.handle.toLowerCase();
+      const alreadyFriend = app.isCloudUser() && app.myFriends().some(f => (f.handle || '').toLowerCase() === p.handle.toLowerCase());
+      if (!isSelf) {
+        try { sessionStorage.setItem('sdna_invite', p.handle); } catch {}
+      }
+      const passportUrl = `https://yourstorydna.com/u/${encodeURIComponent(p.handle)}`;
+
+      body.innerHTML = `
+        <div class="pp-hero">
+          ${p.picture ? `<img class="pp-ava" src="${esc(p.picture)}" alt="" referrerpolicy="no-referrer">` : `<div class="pp-ava" aria-hidden="true">${esc((p.name || p.handle || 'R')[0].toUpperCase())}</div>`}
+          <div style="min-width:0">
+            <h3 style="margin:0;font:800 clamp(20px,2.4vw,26px)/1.12 Unbounded,sans-serif;color:#fff">${esc(p.name)}</h3>
+            <div style="font-size:13.5px;color:#AEB9DA;margin-top:2px">@${esc(p.handle)} · ${esc(p.title)}</div>
+            <div class="pp-meta">
+              <span class="pp-pill">LV ${p.lv}</span>
+              <span class="pp-pill rar">${esc(p.rar)} Card</span>
+              <span class="pp-pill">${p.booksCount} ${p.booksCount === 1 ? 'Book' : 'Books'} in DNA</span>
+            </div>
+          </div>
+        </div>
+        <div class="pp-acts">
+          ${!isSelf ? `<button type="button" class="pri" id="ppSpliceBtn">Splice Our Story DNA</button>` : `<button type="button" class="pri" id="ppShareBtn">Copy My Passport Link</button>`}
+          ${!isSelf ? `<button type="button" class="${alreadyFriend ? 'ok' : ''}" id="ppFriendBtn">${alreadyFriend ? 'Friends on The Library' : `+ Add @${esc(p.handle)} as Friend`}</button>` : `<button type="button" id="ppEditBtn">Edit @handle &amp; Profile</button>`}
+          ${!isSelf ? `<button type="button" id="ppShareBtn">Copy Link</button>` : ''}
+        </div>
+        <p class="obv-kick" style="margin:0 0 8px">Dominant Story Genes</p>
+        <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px">
+          ${(p.topGenes || []).map(g => {
+            const label = app.TAGS[g] ? app.tl(g) : (app.VIBE_MAP && app.VIBE_MAP[g] && app.VIBE_MAP[g].name) || ((app.GENES || []).find(x => x[0] === g) || [])[1] || g.replace(/_/g, ' ');
+            const col = app.TAGS[g] ? app.gcol(g) : (app.VIBE_MAP && app.VIBE_MAP[g] ? app.vcol(g) : '#5CE1FF');
+            return `<span style="font:700 12.5px/1.1 Manrope,sans-serif;padding:5px 11px;border-radius:999px;background:#ffffff0d;border:1px solid ${col};color:#fff">${esc(label)}</span>`;
+          }).join('')}
+        </div>
+        <p class="obv-kick" style="margin:0 0 8px">${p.books && p.books.length ? `Sequenced Shelf (${p.books.length})` : 'Sequenced Shelf'}</p>
+        ${p.books && p.books.length ? `<div class="pp-shelf">${p.books.slice(0, 12).map(b => `<div class="pp-bk" data-ppbid="${esc(b.id)}"><span class="cv-slot"></span><small>${esc(b.t)}</small></div>`).join('')}</div>` : `<p style="color:#AEB9DA;font-size:14px;margin:0">@${esc(p.handle)} has not added books to their public shelf yet.</p>`}
+      `;
+
+      body.querySelectorAll('.pp-bk').forEach(el => {
+        const bk = app.byId[el.dataset.ppbid];
+        if (bk) {
+          const c = app.cover(bk, 'div', true);
+          el.querySelector('.cv-slot').replaceWith(c);
+          el.onclick = () => { close(); app.openBook(bk); };
+        }
+      });
+
+      const spBtn = body.querySelector('#ppSpliceBtn');
+      if (spBtn) spBtn.onclick = () => {
+        const partner = parseSpliceToken(p.spliceToken, app) || { name: p.name, cls: p.title, books: (p.books || []).map(b => b.id), genes: p.topGenes || ['literary'] };
+        close();
+        openSpliceModal(partner);
+      };
+      const shBtn = body.querySelector('#ppShareBtn');
+      if (shBtn) shBtn.onclick = () => app.copy(passportUrl, `Copied ${passportUrl}`);
+      const edBtn = body.querySelector('#ppEditBtn');
+      if (edBtn) edBtn.onclick = () => { close(); openAuthModal('account'); };
+      const frBtn = body.querySelector('#ppFriendBtn');
+      if (frBtn && !alreadyFriend) {
+        frBtn.onclick = async () => {
+          if (!app.isCloudUser()) { close(); openAuthModal('signin'); return; }
+          frBtn.disabled = true;
+          const res = await fetch('/api/friends/add', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: p.handle }) });
+          const fj = await res.json().catch(() => ({}));
+          if (res.ok && fj.friends) {
+            app.setFriends(fj.friends);
+            frBtn.className = 'ok';
+            frBtn.textContent = 'Friends on The Library';
+            app.toast(`Connected with @${p.handle}! Their shelf is now blended into Friends.`);
+          } else {
+            frBtn.disabled = false;
+            app.toast((fj && fj.message) || 'Could not add friend right now.');
+          }
+        };
+      }
+    } catch {
+      body.innerHTML = `<p style="color:#FF86B8">Could not load passport right now.</p>`;
+    }
+  }
+
+  async function bootCloudSession(app) {
+    app.onSave(() => scheduleCloudSync(app));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && syncDirty) pushCloudStateNow(app, true);
+    });
+    try {
+      const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      const j = await r.json();
+      if (j && j.googleClientId) googleClientId = j.googleClientId;
+      if (j && j.signedIn && j.user) {
+        app.applyCloudSession(j);
+        searchReaders('');
+      }
+    } catch {}
+  }
+
   // ---------- Boot & Wire into Hero Search, Stage 1 Picker, Mobile Card, and Deep-Links ----------
   function boot() {
     const app = window.SDNA;
     if (!app) return setTimeout(boot, 60);
     injectStyles();
+    bootCloudSession(app);
 
     // 1. Add calm zero-cold-start quick pills right under the Hero search box (#l2search)
     const l2search = document.querySelector('.l2-search');
@@ -875,12 +1223,55 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       });
     }
 
-    // 3. Global action hooks: data-act="omni", data-act="splice", data-act="sharehero"
+    // 3. Global action hooks: data-act="omni", data-act="splice", data-act="sharehero", Google Auth, Passports & Cloud Friends
     document.addEventListener('click', e => {
+      const pp = e.target.closest('[data-passport]');
+      if (pp) { e.preventDefault(); e.stopImmediatePropagation(); openPassportModal(pp.dataset.passport); return; }
+
+      const ibx = e.target.closest('[data-ibx-dismiss]');
+      if (ibx && app.isCloudUser()) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        fetch(`/api/inbox/${encodeURIComponent(ibx.dataset.ibxDismiss)}/dismiss`, { method: 'POST', credentials: 'same-origin' })
+          .then(r => r.json()).then(j => { if (j && Array.isArray(j.inbox)) app.setInbox(j.inbox); }).catch(() => {});
+        return;
+      }
+
+      if (app.isCloudUser()) {
+        const fAdd = e.target.closest('[data-friend]');
+        if (fAdd) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const h = fAdd.dataset.friend;
+          fetch('/api/friends/add', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: h }) })
+            .then(r => r.json()).then(j => { if (j && j.friends) { app.setFriends(j.friends); app.toast(`Added @${h}. Their Story DNA is now in your Friends mix.`); } }).catch(() => {});
+          return;
+        }
+        const fRem = e.target.closest('[data-unfriend]');
+        if (fRem) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const h = fRem.dataset.unfriend;
+          fetch(`/api/friends/${encodeURIComponent(h)}`, { method: 'DELETE', credentials: 'same-origin' })
+            .then(r => r.json()).then(j => { if (j && j.friends) { app.setFriends(j.friends); app.toast(`Removed @${h}.`); } }).catch(() => {});
+          return;
+        }
+        const fSend = e.target.closest('[data-sendto]');
+        if (fSend) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const toH = fSend.dataset.sendto, bookId = app.sel, bk = app.byId[bookId];
+          app.cancelSend();
+          if (!bookId || !bk) return;
+          fetch('/api/friends/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toHandle: toH, bookId, note: '' }) })
+            .then(r => r.json()).then(j => { if (j && j.ok) app.toast(`Sent ${bk.t} straight to @${toH}'s inbox.`); else app.toast('Could not send book right now.'); }).catch(() => {});
+          return;
+        }
+      }
+
       const b = e.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act;
       if (act === 'omni') { e.preventDefault(); e.stopPropagation(); openOmnibox('media'); }
       else if (act === 'splice') { e.preventDefault(); e.stopPropagation(); openSpliceModal(); }
+      else if (act === 'google') { e.preventDefault(); e.stopImmediatePropagation(); openAuthModal('signin'); }
+      else if (act === 'account') { e.preventDefault(); e.stopImmediatePropagation(); openAuthModal('account'); }
+      else if (act === 'friends' && app.isCloudUser()) { searchReaders(''); }
       else if (act === 'sharehero' && app.S.me) { e.preventDefault(); e.stopImmediatePropagation(); openHeroPosterModal(app); }
     }, true);
 
@@ -916,11 +1307,15 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       }, { passive: true });
     }
 
-    // 5. Handle incoming ?splice= / ?dna= / ?book= / ?gene= viral URLs
+    // 5. Handle incoming /u/<handle>, ?u=<handle>, ?splice=, ?book=, ?gene= viral URLs
     try {
       const p = new URLSearchParams(location.search);
+      const uMatch = location.pathname.match(/^\/u\/([^/?#]+)/);
+      const uHandle = (uMatch && decodeURIComponent(uMatch[1])) || p.get('u');
       const sp = p.get('splice'), bk = p.get('book'), gn = p.get('gene');
-      if (sp) {
+      if (uHandle) {
+        setTimeout(() => openPassportModal(uHandle), 220);
+      } else if (sp) {
         const partner = parseSpliceToken(sp, app);
         if (partner) setTimeout(() => openSpliceModal(partner), 240);
       } else if (bk && app.byId[bk]) {
@@ -931,6 +1326,6 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     } catch {}
   }
 
-  window.Observatory = { openOmnibox, openSpliceModal, openBlindDate: () => openOmnibox('blind') };
+  window.Observatory = { openOmnibox, openSpliceModal, openBlindDate: () => openOmnibox('blind'), openAuthModal, openPassportModal, searchReaders };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
