@@ -307,7 +307,7 @@ function whyNext(seed, b) {
 function store(key) {
   const s = { v: {}, love: {}, q: [], like: [], nope: [] };
   try { Object.assign(s, JSON.parse(localStorage.getItem(key) || '{}')); } catch (e) {}
-  s.save = () => { try { localStorage.setItem(key, JSON.stringify(s)); } catch (e) {} };
+  s.save = (snapshot = s) => { try { localStorage.setItem(key, JSON.stringify(snapshot)); } catch (e) {} };
   return s;
 }
 
@@ -816,18 +816,32 @@ function drawWorld(x, R, vis, now, st) {
 // ---- run2: the hybrid flow. Jump Drive entry, then a top-down family tree that grows from the books you type in, plus friends. ----
 // Steps: land -> add favorites (tap or type any title) -> say what you loved -> the engine links families -> play (tree, library, friends).
 const S = store(V.key), ui = $('panel'), wd = $('wd'), hud = $('hud'), card = $('card'), strip = $('strip');
-const _pendBooks = Array.isArray(S.books) ? S.books.filter(id => typeof id === 'string' && /^[a-z0-9-]{2,180}$/.test(id)) : [];
-const _pendQ = Array.isArray(S.q) ? S.q.filter(id => typeof id === 'string' && /^[a-z0-9-]{2,180}$/.test(id)) : [];
-const _pendOff = Array.isArray(S.off) ? S.off.filter(id => typeof id === 'string' && /^[a-z0-9-]{2,180}$/.test(id)) : [];
-let _catReady = false, _applyingCloud = false, _saveHooks = [], cloudFriends = null, cloudInbox = [], readerPool = [];
-{ const _origSave = S.save; S.save = () => {
-  if (_catReady) _origSave();
-  else { const bNow = S.books, qNow = S.q, oNow = S.off; S.books = [...new Set([...bNow, ..._pendBooks.filter(id => !byId[id])])]; S.q = [...new Set([...qNow, ..._pendQ.filter(id => !byId[id])])]; S.off = [...new Set([...oNow, ..._pendOff.filter(id => !byId[id])])]; _origSave(); S.books = bNow; S.q = qNow; S.off = oNow; }
+// Unresolved titles must survive a failed catalog fetch. Only remember missing
+// IDs so late responses cannot undo a removal or reset made on this device.
+let _applyingCloud = false, _saveHooks = [], cloudFriends = null, cloudInbox = [], readerPool = [];
+const pendingShelf = { books: [], q: [], off: [] };
+const shelfKeys = Object.keys(pendingShelf);
+const hasTitle = id => Object.hasOwn(byId, id);
+function loadShelf(source) {
+  for (const key of shelfKeys) {
+    const ids = Array.isArray(source[key]) ? [...new Set(source[key].filter(id => typeof id === 'string' && /^[a-z0-9-]{2,180}$/.test(id)))] : [];
+    pendingShelf[key] = ids.filter(id => !hasTitle(id));
+    S[key] = ids.filter(hasTitle);
+  }
+  S.q = S.q.filter(id => !S.books.includes(id));
+  S.off = S.off.filter(id => S.books.includes(id));
+}
+function shelfSnapshot() {
+  return Object.fromEntries(shelfKeys.map(key => [key, [...new Set([...S[key], ...pendingShelf[key]])]]));
+}
+{ const saveSnapshot = S.save; S.save = () => {
+  saveSnapshot({ ...S, ...shelfSnapshot() });
   if (!_applyingCloud) _saveHooks.forEach(fn => { try { fn(); } catch (e) {} });
 }; }
 S.custom = Array.isArray(S.custom) ? S.custom : []; S.custom.forEach(b => { if (!byId[b.id]) { B.push(b); byId[b.id] = b; } });
-S.books = _pendBooks.filter(id => byId[id]); S.nope = S.nope || []; S.seen = S.seen || {}; S.q = _pendQ.filter(id => byId[id]);
-S.friends = Array.isArray(S.friends) ? S.friends : []; S.sent = Array.isArray(S.sent) ? S.sent : []; S.off = _pendOff.filter(id => S.books.includes(id));
+loadShelf(S);
+S.nope = S.nope || []; S.seen = S.seen || {};
+S.friends = Array.isArray(S.friends) ? S.friends : []; S.sent = Array.isArray(S.sent) ? S.sent : [];
 const act = () => S.books.filter(id => !S.off.includes(id)), view = { x: 0, y: 0, z: 1 };
 let focus = null, DB = null;
 S.mix = Array.isArray(S.mix) ? S.mix.filter(t => TAGS[t]) : [];
@@ -904,24 +918,45 @@ function clean(r, trusted = false) { if (!r || typeof r !== 'object') return nul
   return { id, t, a: String(r.a || 'Unknown').slice(0, 70), series: r.series ? String(r.series).slice(0, 70) : '', ...(r.no ? { no: +r.no } : {}), ...(r.pg ? { pg: +r.pg } : {}), tags, ax: [0, 1, 2, 3, 4].map(i => clamp(Math.round(+(r.ax || [])[i] || 3), 1, 5)), genre: r.genre, y: +r.y || 0, ...(r.cv ? { cv: +r.cv } : {}), ...(r.cu && /^https:\/\//.test(r.cu) ? { cu: String(r.cu) } : {}), ...(r.ol ? { ol: String(r.ol) } : {}), ...(r.oln ? { oln: +r.oln } : {}), ...(r.olr ? { olr: +r.olr } : {}), ...(r.amz && /^https:\/\//.test(r.amz) ? { amz: String(r.amz) } : {}), ...(r.free && r.free.url ? { free: r.free } : {}), ...(about ? { about } : {}), ...(Array.isArray(r.gn) ? { gn: r.gn } : {}), says, ...(r.custom ? { custom: 1 } : {}) }; }
 function onCatalogHydrated() {
   let changed = false;
-  _pendBooks.forEach(id => { if (byId[id] && !S.books.includes(id) && !S.nope.includes(id)) { S.books.push(id); changed = true; } });
-  _pendQ.forEach(id => { if (byId[id] && !S.q.includes(id) && !S.books.includes(id)) { S.q.push(id); changed = true; } });
-  _pendOff.forEach(id => { if (S.books.includes(id) && !S.off.includes(id)) { S.off.push(id); changed = true; } });
+  for (const key of shelfKeys) {
+    pendingShelf[key] = pendingShelf[key].filter(id => {
+      if (!hasTitle(id)) return true;
+      const include = key === 'books' ? !S.nope.includes(id) : key === 'q' ? !S.books.includes(id) : S.books.includes(id);
+      if (include && !S[key].includes(id)) { S[key].push(id); changed = true; }
+      return false;
+    });
+  }
   live = S.books.length > 0 && S.step === 'play';
   document.querySelectorAll('.cont').forEach(b => b.hidden = !live);
   if (changed) { remodel(); head(); if (step === 'play') render(); }
   if (step === 'pick') grid();
   else if (drawer === 'all' || drawer === 'vibes' || drawer === 'next') render();
 }
-(async () => { try { const r = await fetch('/data/catalog_extra.json'); if (!r.ok) return; const arr = await r.json(); let n = 0;
+const baseCatalog = (async () => { try { const r = await fetch('/data/catalog_extra.json'); if (!r.ok) return; const arr = await r.json(); let n = 0;
   (Array.isArray(arr) ? arr : []).forEach(k => { if (!k || !k.id || byId[k.id]) return; const b = clean(k, true); if (!b) return; B.push(b); byId[b.id] = b; n++; });
-  _catReady = true; if (n) onCatalogHydrated(); } catch (e) { _catReady = true; } })();
-(async () => { try { DB = window.claude && await window.claude.use('db'); if (!DB) return; const snap = await DB.collection('books').limit(1000).get(); let n = 0;
+  if (n) onCatalogHydrated(); } catch (e) {} })();
+const savedCatalog = (async () => { try { DB = window.claude && await window.claude.use('db'); if (!DB) return; const snap = await DB.collection('books').limit(1000).get(); let n = 0;
   snap.docs.forEach(d => { const b = clean(d.data()); if (b && !byId[b.id] && !B.some(x => x.t.toLowerCase() === b.t.toLowerCase())) { B.push(b); byId[b.id] = b; n++; } });
-  if (n && step === 'pick') grid(); } catch (e) {} })();
-(async () => { if (!window.STORYDNA_API) return; try { const r = await fetch(window.STORYDNA_API + '/books/found'); if (!r.ok) return; const j = await r.json(); let n = 0;
+  if (n) onCatalogHydrated(); } catch (e) {} })();
+const foundCatalog = (async () => { if (!window.STORYDNA_API) return; try { const r = await fetch(window.STORYDNA_API + '/books/found'); if (!r.ok) return; const j = await r.json(); let n = 0;
   (Array.isArray(j.books) ? j.books : []).slice(0, 2000).forEach(k => { const b = clean(k); if (!b || byId[b.id] || B.some(x => x.t.toLowerCase() === b.t.toLowerCase())) return; if (Array.isArray(k.genes)) { b.genes = k.genes.filter(g => typeof g === 'string').slice(0, 14); b.gn = b.genes; } if (k.cu && /^https:\/\//.test(k.cu)) b.cu = String(k.cu); if (k.desc) b.desc = String(k.desc).slice(0, 600); if (k.unv) b.unv = 1; if (+k.no) b.no = +k.no; B.push(b); byId[b.id] = b; n++; });
-  if (n && step === 'pick') grid(); if (n && drawer === 'all') render(); } catch (e) {} })();
+  if (n) onCatalogHydrated(); } catch (e) {} })();
+// Match the first source that supplies a shared title. The other requests
+// can finish independently, including on a slow connection.
+async function resolveTitle(id) {
+  if (!/^[a-z0-9-]{2,180}$/.test(id)) return null;
+  if (hasTitle(id)) return byId[id];
+  const sources = [baseCatalog, savedCatalog, foundCatalog];
+  const match = Promise.any(sources.map(async source => {
+    await source;
+    if (!hasTitle(id)) throw new Error('Title absent from this source');
+    return byId[id];
+  })).catch(() => null);
+  let timer;
+  try {
+    return await Promise.race([match, new Promise(resolve => { timer = setTimeout(() => resolve(null), 12000); })]);
+  } finally { clearTimeout(timer); }
+}
 // --- type in any book: the engine finds it and reads its DNA ---
 // On the live site the server researches an unknown book on the web and tags it against the full gene list.
 // Returns null when that route is not available, so the in-app lookup below takes over.
@@ -1245,7 +1280,7 @@ document.addEventListener('click', e => {
   if (d.act === 'send') { if (!isCloudUser()) { drawer = 'friends'; sel = null; return render(); } if (!myFriends().length) return toast('Add a friend first, from the Friends tab.'); sending = true; return side(); }
   if (d.act === 'sendoff') { sending = false; return side(); }
   if (d.sendto) { const f = frLookup(d.sendto); S.sent.push([sel, d.sendto]); S.save(); sending = false; side(); return toast(`Sent ${byId[sel].t} to ${f ? f.name.split(' ')[0] : d.sendto}.`); }
-  if (d.act === 'reset') { S.books = []; S.love = {}; S.v = {}; S.q = []; S.nope = []; S.seen = {}; S.step = ''; S.friends = []; S.sent = []; S.off = []; S.mix = []; S.mixOn = false; focus = null; delete S.user; delete S.hero; live = false; S.save(); N.clear(); return go('land'); }
+  if (d.act === 'reset') { loadShelf({}); S.love = {}; S.v = {}; S.nope = []; S.seen = {}; S.step = ''; S.friends = []; S.sent = []; S.mix = []; S.mixOn = false; focus = null; delete S.user; delete S.hero; live = false; S.save(); N.clear(); return go('land'); }
 });
 const hit = e => { const r = wd.getBoundingClientRect(), px = (e.clientX - r.left - view.x) / view.z, py = (e.clientY - r.top - view.y) / view.z, pad = e.pointerType === 'touch' ? 14 : 6; let best = null, bestD = 1e9; nodes.forEach(n => { if (n.x == null || !n.born || !n.r) return; const dx = px - n.x, dy = py - n.y; if (Math.abs(dx) < n.r * 1.15 + pad && Math.abs(dy) < n.r * 1.6 + pad) { const d = Math.hypot(dx, dy); if (d < bestD) { bestD = d; best = n; } } }); return best; };
 // drag to move the tree, wheel or pinch to zoom
@@ -2874,12 +2909,11 @@ button,a,[role=button],summary{touch-action:manipulation;-webkit-tap-highlight-c
 window.SDNA = {
   get B() { return B; }, get byId() { return byId; }, get TAGS() { return TAGS; }, get GENRES() { return GENRES; }, get AXES() { return AXES; }, get GENES() { return GENES; }, get VIBES_LIST() { return VIBES_LIST; }, get VIBE_MAP() { return VIBE_MAP; }, get VIBE_COMBOS() { return VIBE_COMBOS; }, get S() { return S; }, get CD() { return CD; },
   get step() { return step; }, get drawer() { return drawer; }, get sel() { return sel; },
+  resolveTitle,
   isCloudUser: () => isCloudUser(), myFriends: () => myFriends(), frLookup: id => frLookup(id),
   onSave: fn => { if (typeof fn === 'function') _saveHooks.push(fn); },
   exportState: () => ({
-    books: [...new Set([...S.books, ..._pendBooks.filter(id => !byId[id])])],
-    q: [...new Set([...S.q, ..._pendQ.filter(id => !byId[id])])],
-    off: [...new Set([...S.off, ..._pendOff.filter(id => !byId[id])])],
+    ...shelfSnapshot(),
     nope: S.nope || [],
     seen: S.seen || {},
     love: S.love || {},
@@ -2901,14 +2935,7 @@ window.SDNA = {
           S.custom = state.custom;
         }
         const rawBooks = Array.isArray(state.books) ? state.books : [];
-        const rawQ = Array.isArray(state.q) ? state.q : [];
-        const rawOff = Array.isArray(state.off) ? state.off : [];
-        _pendBooks.length = 0; _pendBooks.push(...rawBooks);
-        _pendQ.length = 0; _pendQ.push(...rawQ);
-        _pendOff.length = 0; _pendOff.push(...rawOff);
-        S.books = rawBooks.filter(id => byId[id]);
-        S.q = rawQ.filter(id => byId[id] && !S.books.includes(id));
-        S.off = rawOff.filter(id => S.books.includes(id));
+        loadShelf(state);
         S.nope = Array.isArray(state.nope) ? state.nope : [];
         S.seen = state.seen && typeof state.seen === 'object' ? state.seen : {};
         S.love = state.love && typeof state.love === 'object' ? state.love : {};

@@ -7,7 +7,7 @@
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/\([^)]*\)/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|a|an)\b/g, ' ').replace(/\s+/g, ' ').trim();
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Curated instant screen- & game-to-book Story DNA atlas (instant 0ms response + live /api/media-dna fallback for any title)
   const MEDIA_ATLAS = [
@@ -904,7 +904,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     }, q ? 200 : 10);
   }
 
-  function openAuthModal(mode = 'auto') {
+  function openAuthModal(mode = 'auto', inviteH = '') {
     const app = window.SDNA; if (!app) return;
     injectStyles();
     document.querySelectorAll('.obv-back,#cardpop,.lvl').forEach(e => e.remove());
@@ -977,14 +977,12 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     }
 
     const lovedN = Object.keys(app.S.love || {}).filter(k => app.S.love[k]).length;
-    let inviteH = '';
-    try { inviteH = sessionStorage.getItem('sdna_invite') || ''; } catch {}
     body.innerHTML = `<div class="au-card">
       <p style="margin:0;color:#DCE5FF;font-size:14.5px;line-height:1.48">Sign in with Google to back up your Story DNA to the cloud, sync seamlessly between phone and laptop, claim your permanent <b>yourstorydna.com/u/@handle</b> passport, and pass books to friends.</p>
       <div class="obv-bridge" style="margin:0">
         <b>${app.S.books.length ? `${app.S.books.length} ${app.S.books.length === 1 ? 'book' : 'books'} &amp; ${lovedN} loved ${lovedN === 1 ? 'gene' : 'genes'} ready to merge` : 'Non-destructive cloud sync'}</b>
         <span>Everything on this device merges safely with your cloud shelf. Zero books, queues, or collector cards are ever overwritten.</span>
-        ${inviteH ? `<span style="display:block;margin-top:6px;color:#7CE6B8;font-weight:700">Invited by @${esc(inviteH)}: signing in connects you as friends automatically.</span>` : ''}
+        ${inviteH ? `<span style="display:block;margin-top:6px;color:#7CE6B8;font-weight:700">Signing in will add @${esc(inviteH)} as a friend.</span>` : ''}
       </div>
       <div class="au-gbtn" id="auGoogleSlot"><span style="font-size:13px;color:#AEB9DA">Loading Google Sign-In...</span></div>
       <p id="auSignErr" style="margin:0;font-size:13px;color:#FF86B8;text-align:center;display:none"></p>
@@ -1026,10 +1024,9 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
               if (!res.ok || !j.ok) {
                 errEl.style.display = 'block';
                 errEl.textContent = j.message || 'Sign-in could not be completed.';
-                openAuthModal('signin');
+                openAuthModal('signin', inviteH);
                 return;
               }
-              try { sessionStorage.removeItem('sdna_invite'); } catch {}
               app.applyCloudSession({ ...j, enterPlay: true });
               searchReaders('');
               close();
@@ -1046,6 +1043,12 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         slot.innerHTML = `<span style="color:#FF86B8;font-size:13px">Could not reach Google Sign-In. Check connection or content blockers.</span>`;
       }
     })();
+  }
+
+  // An old cached shell can still load the new Observatory script.
+  function resolveSharedTitle(app, id) {
+    if (app.resolveTitle) return app.resolveTitle(id);
+    return Promise.resolve(Object.hasOwn(app.byId, id) ? app.byId[id] : null);
   }
 
   async function openPassportModal(rawHandle) {
@@ -1082,9 +1085,6 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       const p = j.passport;
       const isSelf = app.isCloudUser() && app.S.user.handle.toLowerCase() === p.handle.toLowerCase();
       const alreadyFriend = app.isCloudUser() && app.myFriends().some(f => (f.handle || '').toLowerCase() === p.handle.toLowerCase());
-      if (!isSelf) {
-        try { sessionStorage.setItem('sdna_invite', p.handle); } catch {}
-      }
       const passportUrl = `https://yourstorydna.com/u/${encodeURIComponent(p.handle)}`;
 
       body.innerHTML = `
@@ -1117,9 +1117,9 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         ${p.books && p.books.length ? `<div class="pp-shelf">${p.books.slice(0, 12).map(b => `<div class="pp-bk" data-ppbid="${esc(b.id)}"><span class="cv-slot"></span><small>${esc(b.t)}</small></div>`).join('')}</div>` : `<p style="color:#AEB9DA;font-size:14px;margin:0">@${esc(p.handle)} has not added books to their public shelf yet.</p>`}
       `;
 
-      body.querySelectorAll('.pp-bk').forEach(el => {
-        const bk = app.byId[el.dataset.ppbid];
-        if (bk) {
+      body.querySelectorAll('.pp-bk').forEach(async el => {
+        const bk = await resolveSharedTitle(app, el.dataset.ppbid);
+        if (bk && el.isConnected) {
           const c = app.cover(bk, 'div', true);
           el.querySelector('.cv-slot').replaceWith(c);
           el.onclick = () => { close(); app.openBook(bk); };
@@ -1139,7 +1139,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       const frBtn = body.querySelector('#ppFriendBtn');
       if (frBtn && !alreadyFriend) {
         frBtn.onclick = async () => {
-          if (!app.isCloudUser()) { close(); openAuthModal('signin'); return; }
+          if (!app.isCloudUser()) { close(); openAuthModal('signin', p.handle); return; }
           frBtn.disabled = true;
           const res = await fetch('/api/friends/add', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: p.handle }) });
           const fj = await res.json().catch(() => ({}));
@@ -1182,7 +1182,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     injectStyles();
     bootCloudSession(app);
 
-    // 1. Add calm zero-cold-start quick pills right under the Hero search box (#l2search)
+    // 1. Add discovery shortcuts under the search box (#l2search)
     const l2search = document.querySelector('.l2-search');
     if (l2search && !document.querySelector('.l2-quick')) {
       const row = document.createElement('div'); row.className = 'l2-quick';
@@ -1298,7 +1298,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       cardEl.addEventListener('pointerup', endDrag); cardEl.addEventListener('pointercancel', endDrag);
     }
 
-    if (!calm) {
+    if (!reducedMotion) {
       document.addEventListener('touchmove', e => {
         const el = e.target.closest && e.target.closest('[data-tilt],.fc'); if (!el || !e.touches[0]) return;
         const r = el.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.touches[0].clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.touches[0].clientY - r.top) / r.height));
@@ -1318,8 +1318,13 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       } else if (sp) {
         const partner = parseSpliceToken(sp, app);
         if (partner) setTimeout(() => openSpliceModal(partner), 240);
-      } else if (bk && app.byId[bk]) {
-        setTimeout(() => app.openBook(app.byId[bk]), 220);
+      } else if (bk) {
+        const incoming = location.href;
+        resolveSharedTitle(app, bk).then(book => {
+          if (location.href !== incoming || document.querySelector('.ob, .obv-back') || app.step !== 'land') return;
+          if (book) app.openBook(book);
+          else app.toast('This book could not load. Check your connection or search by title.');
+        });
       } else if (gn && app.TAGS[gn]) {
         setTimeout(() => { if (window.FRAG && window.FRAG.has(gn)) window.FRAG.frag(gn); else if (window.L3 && window.L3.toGene) window.L3.toGene(gn); }, 220);
       }
