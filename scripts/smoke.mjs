@@ -61,13 +61,16 @@ const { mergeStates, buildPublicPassport } = await import(path.join(root, 'api/a
 const { renderOgPng, injectShareMeta } = await import(path.join(root, 'api/og.js'));
 const tagSet = new Set(['cyberpunk', 'deep_time', 'first_contact', 'weird_bio', 'literary', 'space_opera']);
 const merged = mergeStates(
-  { books: ['hyperion', 'dune'], q: ['neuromancer'], love: { 'hyperion|deep_time': 1 } },
-  { books: ['neuromancer', 'blindsight'], q: ['annihilation'], love: { 'blindsight|first_contact': 1 }, me: { name: 'Barry', role: 'seer', genes: ['deep_time', 'cyberpunk'], photo: 'data:image/jpeg;base64,AAAA1234567890' } },
+  { books: ['hyperion', 'dune'], now: ['neuromancer', 'solaris'], q: ['neuromancer'], love: { 'hyperion|deep_time': 1 }, notes: { hyperion: 'Time Tombs forever.' } },
+  { books: ['neuromancer', 'blindsight'], now: ['piranesi'], q: ['annihilation'], love: { 'blindsight|first_contact': 1 }, notes: { blindsight: 'Hardest first-contact idea ever.' }, me: { name: 'Barry', role: 'seer', genes: ['deep_time', 'cyberpunk'], photo: 'data:image/jpeg;base64,AAAA1234567890' } },
   tagSet,
   null
 );
 assert.deepEqual(merged.books, ['hyperion', 'dune', 'neuromancer', 'blindsight'], 'Expected non-destructive union of cloud + local books');
+assert.deepEqual(merged.now, ['piranesi', 'solaris'], 'Expected finished books pruned from Currently Reading');
 assert.deepEqual(merged.q, ['annihilation'], 'Expected already-read books pruned from merged queue');
+assert.equal(merged.notes.hyperion, 'Time Tombs forever.');
+assert.equal(merged.notes.blindsight, 'Hardest first-contact idea ever.');
 assert.equal(merged.love['hyperion|deep_time'], 1);
 assert.equal(merged.love['blindsight|first_contact'], 1);
 assert.equal(merged.me?.name, 'Barry');
@@ -86,6 +89,8 @@ assert.equal(samplePassport.email, undefined, 'Passport JSON must never expose e
 assert.equal(samplePassport.google_sub, undefined, 'Passport JSON must never expose google_sub');
 assert.equal(samplePassport.me?.photo, undefined, 'Passport JSON must strip raw base64 selfie');
 assert.equal(samplePassport.booksCount, 4);
+assert.equal(samplePassport.readingNow.length, 2, 'Expected Currently Reading books on Public Passport');
+assert.equal(samplePassport.books[0].note, 'Time Tombs forever.', 'Expected reader note on Public Passport book');
 
 const ppPng = await renderOgPng(new URLSearchParams('u=barry'), samplePassport);
 assert.ok(ppPng.length > 20000 && ppPng[0] === 0x89 && ppPng[1] === 0x50, 'Invalid Passport OG PNG');

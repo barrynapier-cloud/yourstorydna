@@ -70,13 +70,12 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
 @media (max-width:760px){body[data-step=play] #sdna-lib .lb-fab{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 52px)!important}}
 @media (max-width:680px){#sdna-lib .lb-fab{width:46px!important;height:46px!important;padding:0!important;border-radius:50%!important;justify-content:center!important;font-size:0!important;gap:0!important;right:max(12px,env(safe-area-inset-right,0px))!important}}
 
-.l2-quick{margin:12px auto 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;max-width:600px}
+.l2-quick{margin:12px auto 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;max-width:640px}
 .l2-qbtn{font:700 12.5px/1 Manrope,sans-serif;color:#D5DEF6;background:#0A0E22cc;border:1px solid #9FB4FF40;border-radius:999px;height:38px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:border-color .18s,background .18s,color .18s}
 @media (max-width:560px){.l2-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:400px}.l2-qbtn{height:42px;justify-content:center;padding:0 10px;font-size:12.5px}}
 .l2-qbtn:hover{border-color:#5CE1FF;color:#fff;background:#5CE1FF1c}
 .l2-qbtn i{width:7px;height:7px;border-radius:50%;background:#5CE1FF;display:inline-block;flex:none}
 .l2-qbtn.pk i{background:#FF7AC6}.l2-qbtn.ok i{background:#7CE6B8}.l2-qbtn.vb i{background:#FFC857}.l2-qbtn.bd{border-color:#B79CFF66;background:linear-gradient(120deg,#171136d9,#0A0E22d9)}.l2-qbtn.bd i{background:#B79CFF;box-shadow:0 0 8px #B79CFF}
-@media (max-width:560px){.l2-qbtn.bd{grid-column:1/-1}}
 
 .bd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
 @media (max-width:680px){.bd-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
@@ -343,6 +342,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         <button class="obv-tab" data-tab="media" type="button">Film, Show or Game</button>
         <button class="obv-tab" data-tab="csv" type="button">Goodreads / StoryGraph</button>
         <button class="obv-tab" data-tab="shelf" type="button">Snap Bookshelf</button>
+        <button class="obv-tab" data-tab="pulse" type="button">Community Pulse</button>
         <button class="obv-tab" data-tab="book" type="button">Book Title</button>
       </div>
       <div id="obvBody"></div>
@@ -354,6 +354,8 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
 
     function paintTab() {
       wrap.querySelectorAll('.obv-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+      const onTab = wrap.querySelector('.obv-tab.on');
+      if (onTab && onTab.scrollIntoView) onTab.scrollIntoView({ block: 'nearest', inline: 'center' });
       const body = wrap.querySelector('#obvBody');
       if (tab === 'vibe') {
         let curV = ['vibe_eerie', 'vibe_mysterious'], curG = '';
@@ -632,6 +634,33 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
             out.innerHTML = `<div class="obv-res"><p style="color:#FF86B8;font-weight:700">Could not process that image. Try another photo.</p></div>`;
           }
         };
+      } else if (tab === 'pulse') {
+        body.innerHTML = `<p style="margin:0 0 12px;color:#5CE1FF;font-weight:700">Reading live Community Pulse...</p>`;
+        fetch('/api/pulse', { credentials: 'same-origin' }).then(r => r.json()).then(p => {
+          const readers = Array.isArray(p && p.readers) ? p.readers : [];
+          const rBooks = Array.isArray(p && p.recentBooks) ? p.recentBooks : [];
+          const tGenes = Array.isArray(p && p.topGenes) ? p.topGenes : [];
+          body.innerHTML = `<p style="margin:0 0 12px;color:#AEB9DA">Live Story DNA activity across public passports, currently-reading shelves, and newly sequenced books.</p>
+            ${tGenes.length ? `<p class="obv-kick" style="margin:0 0 8px">Trending Story Genes</p><div class="obv-chips" style="margin:0 0 16px">${tGenes.map(g => `<button type="button" class="obv-chip" data-pgene="${esc(g)}">${esc(app.TAGS[g] ? app.tl(g) : g.replace(/_/g, ' '))}</button>`).join('')}</div>` : ''}
+            ${readers.length ? `<p class="obv-kick" style="margin:0 0 8px">Public DNA Passports</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px;margin-bottom:16px">${readers.slice(0, 6).map(u => `<button type="button" data-ppopen="${esc(u.handle)}" style="text-align:left;padding:11px 13px;border-radius:13px;background:#ffffff08;border:1px solid #ffffff1c;color:#fff;cursor:pointer;display:flex;gap:10px;align-items:center">${u.picture ? `<img src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer" style="width:38px;height:38px;border-radius:50%;object-fit:cover">` : `<span style="width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:800 15px Unbounded,sans-serif;background:hsl(${u.hue || 190} 65% 42%)">${esc((u.name || u.handle || 'R')[0].toUpperCase())}</span>`}<span style="min-width:0"><b style="display:block;font:800 13.5px/1.2 Manrope,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.name)} <small style="color:#AEB9DA;font-weight:600">@${esc(u.handle)}</small></b><em style="display:block;font-style:normal;font-size:12px;color:#5CE1FF;margin-top:2px">LV ${u.lv || 1} · ${u.booksCount || 0} books${u.readingNow && u.readingNow[0] ? ' · Reading ' + esc(u.readingNow[0].t) : ''}</em></span></button>`).join('')}</div>` : ''}
+            ${rBooks.length ? `<p class="obv-kick" style="margin:0 0 8px">Recently Active Books</p><div class="obv-grid">${rBooks.slice(0, 6).map(rb => `<div class="obv-bk" data-bid="${esc(rb.id)}"><span class="cv-slot"></span><div><b>${esc(rb.t)}</b><em>${esc(rb.a || '')}</em><em style="color:#7CE6B8">${rb.kind === 'reading' ? `Reading now · @${esc(rb.byHandle)}` : rb.kind === 'researched' ? 'Newly researched DNA' : `Sequenced · @${esc(rb.byHandle)}`}</em></div></div>`).join('')}</div>` : ''}`;
+          body.querySelectorAll('[data-pgene]').forEach(btn => {
+            btn.onclick = () => { const g = btn.dataset.pgene; if (app.TAGS[g]) { app.S.mix = [g]; app.S.save(); close(); app.go('mix'); } };
+          });
+          body.querySelectorAll('[data-ppopen]').forEach(btn => {
+            btn.onclick = () => { close(); openPassportModal(btn.dataset.ppopen); };
+          });
+          body.querySelectorAll('.obv-bk').forEach(async row => {
+            const bk = await resolveSharedTitle(app, row.dataset.bid);
+            if (bk && row.isConnected) {
+              const c = app.cover(bk, 'div', true);
+              c.onclick = () => { close(); app.openBook(bk); };
+              const sl = row.querySelector('.cv-slot'); if (sl) sl.replaceWith(c);
+            }
+          });
+        }).catch(() => {
+          body.innerHTML = `<p style="color:#AEB9DA">Community Pulse could not load right now.</p>`;
+        });
       } else {
         close();
         app.go('pick');
@@ -1086,6 +1115,13 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       const isSelf = app.isCloudUser() && app.S.user.handle.toLowerCase() === p.handle.toLowerCase();
       const alreadyFriend = app.isCloudUser() && app.myFriends().some(f => (f.handle || '').toLowerCase() === p.handle.toLowerCase());
       const passportUrl = `https://yourstorydna.com/u/${encodeURIComponent(p.handle)}`;
+      const myG = app.topGenes ? app.topGenes().filter(e => e[1] >= 1).slice(0, 6).map(e => e[0]) : [];
+      const pG = Array.isArray(p.topGenes) ? p.topGenes : [];
+      const sharedG = myG.filter(g => pG.includes(g));
+      const resPct = !isSelf && app.S.books.length > 0 && p.booksCount > 0 && myG.length && pG.length
+        ? Math.min(98, Math.max(42, Math.round((sharedG.length / Math.max(1, Math.min(myG.length, pG.length))) * 62 + 34)))
+        : 0;
+      const readingNow = Array.isArray(p.readingNow) ? p.readingNow : [];
 
       body.innerHTML = `
         <div class="pp-hero">
@@ -1097,6 +1133,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
               <span class="pp-pill">LV ${p.lv}</span>
               <span class="pp-pill rar">${esc(p.rar)} Card</span>
               <span class="pp-pill">${p.booksCount} ${p.booksCount === 1 ? 'Book' : 'Books'} in DNA</span>
+              ${resPct ? `<span class="pp-pill" style="background:#7CE6B820;border-color:#7CE6B888;color:#9FF5CE">${resPct}% DNA Resonance</span>` : ''}
             </div>
           </div>
         </div>
@@ -1105,6 +1142,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
           ${!isSelf ? `<button type="button" class="${alreadyFriend ? 'ok' : ''}" id="ppFriendBtn">${alreadyFriend ? 'Friends on The Library' : `+ Add @${esc(p.handle)} as Friend`}</button>` : `<button type="button" id="ppEditBtn">Edit @handle &amp; Profile</button>`}
           ${!isSelf ? `<button type="button" id="ppShareBtn">Copy Link</button>` : ''}
         </div>
+        ${readingNow.length ? `<p class="obv-kick" style="margin:0 0 8px;color:#7CE6B8">Currently Reading (${readingNow.length})</p><div class="obv-grid" style="margin-bottom:16px">${readingNow.slice(0, 4).map(b => `<div class="obv-bk pp-now" data-ppbid="${esc(b.id)}"><span class="cv-slot"></span><div><b>${esc(b.t)}</b><em>${esc(b.a || '')}</em>${b.note ? `<em style="color:#9FF5CE;font-style:italic">"${esc(b.note)}"</em>` : ''}</div></div>`).join('')}</div>` : ''}
         <p class="obv-kick" style="margin:0 0 8px">Dominant Story Genes</p>
         <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px">
           ${(p.topGenes || []).map(g => {
@@ -1114,17 +1152,24 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
           }).join('')}
         </div>
         <p class="obv-kick" style="margin:0 0 8px">${p.books && p.books.length ? `Sequenced Shelf (${p.books.length})` : 'Sequenced Shelf'}</p>
-        ${p.books && p.books.length ? `<div class="pp-shelf">${p.books.slice(0, 12).map(b => `<div class="pp-bk" data-ppbid="${esc(b.id)}"><span class="cv-slot"></span><small>${esc(b.t)}</small></div>`).join('')}</div>` : `<p style="color:#AEB9DA;font-size:14px;margin:0">@${esc(p.handle)} has not added books to their public shelf yet.</p>`}
+        ${p.books && p.books.length ? `<div class="pp-shelf">${p.books.slice(0, 12).map(b => `<div class="pp-bk" data-ppbid="${esc(b.id)}"${b.note ? ` title="${esc(b.note)}"` : ''}><span class="cv-slot"></span><small>${esc(b.t)}</small>${b.note ? `<small style="color:#9FF5CE;font-weight:500;font-style:italic">"${esc(b.note)}"</small>` : ''}</div>`).join('')}</div>` : isSelf ? `<div class="obv-bridge" style="margin:0"><b>Kickstart @${esc(p.handle)}'s Story DNA</b><span>Add 3 books you loved (or translate a favorite film, show, or Goodreads CSV) to light up your public passport and unlock friend DNA splicing.</span><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"><button type="button" class="obv-pri" id="ppStartPick" style="height:40px;font-size:13px">Pick Books I Loved</button><button type="button" class="obv-chip" id="ppStartMedia">Film or Game &rarr; Books</button><button type="button" class="obv-chip" id="ppStartCsv">Import Goodreads</button></div></div>` : `<p style="color:#AEB9DA;font-size:14px;margin:0">@${esc(p.handle)} has not added books to their public shelf yet.</p>`}
       `;
 
-      body.querySelectorAll('.pp-bk').forEach(async el => {
+      body.querySelectorAll('.pp-bk,.pp-now').forEach(async el => {
         const bk = await resolveSharedTitle(app, el.dataset.ppbid);
         if (bk && el.isConnected) {
           const c = app.cover(bk, 'div', true);
-          el.querySelector('.cv-slot').replaceWith(c);
+          const sl = el.querySelector('.cv-slot'); if (sl) sl.replaceWith(c);
+          el.style.cursor = 'pointer';
           el.onclick = () => { close(); app.openBook(bk); };
         }
       });
+      const stPick = body.querySelector('#ppStartPick');
+      if (stPick) stPick.onclick = () => { close(); app.go('pick'); };
+      const stMedia = body.querySelector('#ppStartMedia');
+      if (stMedia) stMedia.onclick = () => { close(); openOmnibox('media'); };
+      const stCsv = body.querySelector('#ppStartCsv');
+      if (stCsv) stCsv.onclick = () => { close(); openOmnibox('csv'); };
 
       const spBtn = body.querySelector('#ppSpliceBtn');
       if (spBtn) spBtn.onclick = () => {
@@ -1171,6 +1216,17 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       if (j && j.signedIn && j.user) {
         app.applyCloudSession(j);
         searchReaders('');
+        const rawBooks = j.state && Array.isArray(j.state.books) ? j.state.books : [];
+        if (!rawBooks.length && app.step === 'land') {
+          const cta = document.querySelector('#l3body .l2-cta');
+          if (cta && !document.getElementById('l2kickstart')) {
+            const ks = document.createElement('div');
+            ks.id = 'l2kickstart';
+            ks.style.cssText = 'margin:12px auto 0;max-width:540px;padding:10px 14px;border-radius:14px;background:#091129e6;border:1px solid #5CE1FF55;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;font:600 13.5px/1.35 Manrope,sans-serif;color:#DCE5FF';
+            ks.innerHTML = `<span>Signed in as <b style="color:#5CE1FF">@${esc(j.user.handle)}</b> · Add 3 favorites to activate your Passport</span><button type="button" data-go="pick" style="height:32px;padding:0 13px;border-radius:999px;border:0;background:#5CE1FF;color:#03040C;font:800 12px/1 Unbounded,sans-serif;cursor:pointer">Pick 3 Books &rarr;</button>`;
+            cta.insertAdjacentElement('beforebegin', ks);
+          }
+        }
       }
     } catch {}
   }
@@ -1190,7 +1246,8 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         <button type="button" class="l2-qbtn" data-obv="media"><i></i>Film or Game &rarr; Books</button>
         <button type="button" class="l2-qbtn ok" data-obv="csv"><i></i>Import Goodreads</button>
         <button type="button" class="l2-qbtn pk" data-obv="shelf"><i></i>Snap Bookshelf</button>
-        <button type="button" class="l2-qbtn bd" data-obv="blind"><i></i>Blind Date with a Book</button>`;
+        <button type="button" class="l2-qbtn bd" data-obv="blind"><i></i>Blind Date</button>
+        <button type="button" class="l2-qbtn" data-obv="pulse"><i></i>Community Pulse</button>`;
       l2search.insertAdjacentElement('afterend', row);
     }
 
@@ -1257,9 +1314,11 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         if (fSend) {
           e.preventDefault(); e.stopImmediatePropagation();
           const toH = fSend.dataset.sendto, bookId = app.sel, bk = app.byId[bookId];
+          const noteEl = document.getElementById('sendnote');
+          const note = (noteEl ? noteEl.value : '').replace(/\u2014/g, ', ').replace(/\s+/g, ' ').trim().slice(0, 180);
           app.cancelSend();
           if (!bookId || !bk) return;
-          fetch('/api/friends/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toHandle: toH, bookId, note: '' }) })
+          fetch('/api/friends/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toHandle: toH, bookId, note }) })
             .then(r => r.json()).then(j => { if (j && j.ok) app.toast(`Sent ${bk.t} straight to @${toH}'s inbox.`); else app.toast('Could not send book right now.'); }).catch(() => {});
           return;
         }

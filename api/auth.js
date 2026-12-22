@@ -35,6 +35,7 @@ export function sanitizeState(raw, tagSet, sanitizeBookFn) {
   const s = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const books = cleanArr(s.books, isBookId, 2000);
   const bookSet = new Set(books);
+  const now = cleanArr(s.now, id => isBookId(id) && !bookSet.has(id), 40);
   const q = cleanArr(s.q, id => isBookId(id) && !bookSet.has(id), 2000);
   const off = cleanArr(s.off, id => isBookId(id) && bookSet.has(id), 2000);
   const nope = cleanArr(s.nope, isBookId, 2000);
@@ -61,6 +62,15 @@ export function sanitizeState(raw, tagSet, sanitizeBookFn) {
       if (!isBookId(k)) continue;
       const vals = cleanArr(s.v[k], x => VALID_VERD.has(x), 2);
       if (vals.length) v[k] = vals;
+    }
+  }
+
+  const notes = {};
+  if (s.notes && typeof s.notes === 'object' && !Array.isArray(s.notes)) {
+    for (const k of Object.keys(s.notes).slice(0, 800)) {
+      if (!isBookId(k) || typeof s.notes[k] !== 'string') continue;
+      const txt = s.notes[k].replace(/\u2014/g, ', ').replace(/\s+/g, ' ').trim().slice(0, 280);
+      if (txt) notes[k] = txt;
     }
   }
 
@@ -100,7 +110,7 @@ export function sanitizeState(raw, tagSet, sanitizeBookFn) {
   }
 
   return {
-    books, q, off, nope, seen, love, v, mix, mixOn,
+    books, now, q, off, nope, seen, love, v, notes, mix, mixOn,
     ...(me ? { me } : {}),
     ...(custom.length ? { custom } : {}),
     step: books.length ? 'play' : (s.step === 'play' ? 'play' : ''),
@@ -114,19 +124,21 @@ export function mergeStates(cloudRaw, localRaw, tagSet, sanitizeBookFn) {
   const local = sanitizeState(localRaw, tagSet, sanitizeBookFn);
   const books = [...new Set([...cloud.books, ...local.books])].slice(0, 2000);
   const bookSet = new Set(books);
+  const now = [...new Set([...(local.now || []), ...(cloud.now || [])])].filter(id => !bookSet.has(id)).slice(0, 40);
   const q = [...new Set([...cloud.q, ...local.q])].filter(id => !bookSet.has(id)).slice(0, 2000);
   const off = [...new Set([...cloud.off, ...local.off])].filter(id => bookSet.has(id)).slice(0, 2000);
   const nope = [...new Set([...cloud.nope, ...local.nope])].filter(id => !bookSet.has(id)).slice(0, 2000);
   const seen = { ...local.seen, ...cloud.seen };
   const love = { ...local.love, ...cloud.love };
   const v = { ...local.v, ...cloud.v };
+  const notes = { ...(cloud.notes || {}), ...(local.notes || {}) };
   const mix = cloud.mix.length ? cloud.mix : local.mix;
   const mixOn = cloud.mixOn || local.mixOn;
   const me = cloud.me || local.me || null;
   const byCid = new Map();
   for (const b of [...(local.custom || []), ...(cloud.custom || [])]) byCid.set(b.id, b);
   return {
-    books, q, off, nope, seen, love, v, mix, mixOn,
+    books, now, q, off, nope, seen, love, v, notes, mix, mixOn,
     ...(me ? { me } : {}),
     ...(byCid.size ? { custom: [...byCid.values()].slice(0, 150) } : {}),
     step: books.length ? 'play' : '',
@@ -169,19 +181,26 @@ export function computeSummaryFromState(state, tagSet) {
 
   const vObj = st.v && typeof st.v === 'object' ? st.v : {};
   const vCount = Object.values(vObj).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
-  const xp = books.length * 100 + lovedCount * 25 + vCount * 15 + (Array.isArray(st.q) ? st.q.length : 0) * 5;
+  const nowCount = Array.isArray(st.now) ? st.now.length : 0;
+  const noteCount = st.notes && typeof st.notes === 'object' ? Object.keys(st.notes).length : 0;
+  const xp = books.length * 100 + lovedCount * 25 + vCount * 15 + nowCount * 35 + noteCount * 15 + (Array.isArray(st.q) ? st.q.length : 0) * 5;
   const lv = 1 + Math.floor(Math.sqrt(xp / 120));
   let rar = 'Common';
   for (const [minLv, label] of RARITY) if (lv >= minLv) rar = label;
   const roleName = (st.me && ROLE_NAMES[st.me.role]) || 'Voyager';
 
-  return { booksCount: books.length, xp, lv, rar, roleName, topGenes };
+  return { booksCount: books.length, nowCount, xp, lv, rar, roleName, topGenes };
 }
 
 export function friendProfileFromRow(row, tagSet) {
   const st = row.state || {};
   const sum = computeSummaryFromState(st, tagSet);
   const books = Array.isArray(st.books) ? st.books : [];
+  const nowIds = Array.isArray(st.now) ? st.now : [];
+  const readingNow = nowIds.slice(0, 3).map(id => {
+    const b = findBook(id);
+    return b ? { id: b.id, t: b.t, a: b.a } : null;
+  }).filter(Boolean);
   return {
     id: row.handle,
     uid: row.id,
@@ -191,6 +210,7 @@ export function friendProfileFromRow(row, tagSet) {
     hue: (hashStr(row.handle) % 300) + 30,
     taste: sum.topGenes.length ? sum.topGenes.slice(0, 5) : ['literary', 'space_opera', 'mystery_puzzle'],
     favs: books.slice(0, 24),
+    readingNow,
     booksCount: sum.booksCount,
     lv: sum.lv,
     rar: sum.rar,
@@ -202,9 +222,23 @@ export function buildPublicPassport(row, tagSet) {
   const st = row.state || {};
   const sum = computeSummaryFromState(st, tagSet);
   const books = (Array.isArray(st.books) ? st.books : []).slice(0, 24);
+  const nowIds = (Array.isArray(st.now) ? st.now : []).slice(0, 8);
+  const vMap = st.v && typeof st.v === 'object' ? st.v : {};
+  const notesMap = st.notes && typeof st.notes === 'object' ? st.notes : {};
   const favBooks = books.map(id => {
     const b = findBook(id);
-    return b ? { id: b.id, t: b.t, a: b.a, y: b.y, cv: b.cv, cu: b.cu } : { id, t: id, a: '' };
+    const verdicts = Array.isArray(vMap[id]) ? vMap[id].slice(0, 2) : [];
+    const note = typeof notesMap[id] === 'string' ? notesMap[id].slice(0, 240) : '';
+    return b
+      ? { id: b.id, t: b.t, a: b.a, y: b.y, cv: b.cv, cu: b.cu, ...(verdicts.length ? { verdicts } : {}), ...(note ? { note } : {}) }
+      : { id, t: id, a: '', ...(verdicts.length ? { verdicts } : {}), ...(note ? { note } : {}) };
+  });
+  const readingNow = nowIds.map(id => {
+    const b = findBook(id);
+    const note = typeof notesMap[id] === 'string' ? notesMap[id].slice(0, 240) : '';
+    return b
+      ? { id: b.id, t: b.t, a: b.a, y: b.y, cv: b.cv, cu: b.cu, ...(note ? { note } : {}) }
+      : { id, t: id, a: '', ...(note ? { note } : {}) };
   });
   const me = st.me ? { ...st.me } : null;
   if (me && me.photo) delete me.photo; // keep passport JSON crisp and privacy-safe
@@ -227,6 +261,7 @@ export function buildPublicPassport(row, tagSet) {
     title: sum.roleName,
     booksCount: sum.booksCount,
     topGenes: genes,
+    readingNow,
     books: favBooks,
     favTitles: favBooks.slice(0, 3).map(b => b.t).filter(Boolean),
     me,
@@ -309,6 +344,58 @@ export async function getPassportByHandle(db, handle, tagSet) {
   );
   if (!r.rows[0]) return null;
   return buildPublicPassport(r.rows[0], tagSet);
+}
+
+let pulseCache = { at: 0, data: null };
+export async function getCommunityPulse(db, tagSet) {
+  if (pulseCache.data && Date.now() - pulseCache.at < 45000) return pulseCache.data;
+  const fallbackGenes = ['first_contact', 'deep_time', 'mystery_puzzle', 'dark_academia', 'cyberpunk', 'folk_horror', 'epic_fantasy', 'noir_detective'];
+  if (!db) {
+    return { readers: [], recentBooks: [], topGenes: fallbackGenes };
+  }
+  const [uRes, bRes] = await Promise.all([
+    db.query(`SELECT id, handle, name, picture, state, created_at FROM site_users WHERE is_public = true AND blocked = false ORDER BY last_seen_at DESC LIMIT 24`),
+    db.query(`SELECT data FROM site_books ORDER BY created_at DESC LIMIT 8`).catch(() => ({ rows: [] })),
+  ]);
+  const geneTally = new Map();
+  const actBooks = [];
+  const seenBook = new Set();
+
+  const readers = uRes.rows
+    .map(r => friendProfileFromRow(r, tagSet))
+    .sort((a, b) => (b.booksCount + (b.readingNow?.length || 0) * 2) - (a.booksCount + (a.readingNow?.length || 0) * 2))
+    .slice(0, 10);
+
+  for (const r of uRes.rows) {
+    const st = r.state || {};
+    const sum = computeSummaryFromState(st, tagSet);
+    for (const g of sum.topGenes) geneTally.set(g, (geneTally.get(g) || 0) + 1);
+    for (const id of [...(st.now || []), ...(st.books || [])].slice(0, 4)) {
+      if (seenBook.has(id)) continue;
+      const bk = findBook(id);
+      if (bk) {
+        seenBook.add(id);
+        actBooks.push({ id: bk.id, t: bk.t, a: bk.a, kind: (st.now || []).includes(id) ? 'reading' : 'sequenced', byHandle: r.handle });
+      }
+    }
+  }
+  for (const row of bRes.rows) {
+    const d = row.data;
+    if (d && d.id && d.t && !seenBook.has(d.id)) {
+      seenBook.add(d.id);
+      actBooks.push({ id: d.id, t: d.t, a: d.a || '', kind: 'researched', byHandle: '' });
+    }
+  }
+  const rankedGenes = [...geneTally.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+  for (const fg of fallbackGenes) if (!rankedGenes.includes(fg)) rankedGenes.push(fg);
+
+  const data = {
+    readers,
+    recentBooks: actBooks.slice(0, 8),
+    topGenes: rankedGenes.slice(0, 8),
+  };
+  pulseCache = { at: Date.now(), data };
+  return data;
 }
 
 export async function handleReaderRoutes(req, res, ctx) {
@@ -420,6 +507,13 @@ export async function handleReaderRoutes(req, res, ctx) {
     const passport = await getPassportByHandle(db, handle, tagSet);
     if (!passport) return send(res, 404, { error: 'not found' });
     return send(res, 200, { passport });
+  }
+
+  // 4b. GET /api/pulse (public community pulse: active public passports, trending genes, newly sequenced/researched books)
+  if (path === '/api/pulse' && M === 'GET') {
+    if (limited(ip, 'pulse', 180)) return send(res, 429, { error: 'rate' });
+    const pulse = await getCommunityPulse(db, tagSet);
+    return send(res, 200, pulse);
   }
 
   // All remaining routes require an active signed-in reader session

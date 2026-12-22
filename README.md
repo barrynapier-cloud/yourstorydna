@@ -10,12 +10,13 @@ The server checks this repo every minute and copies `site/` live, so **publishin
 
 Server setup (Hostinger VPS, Docker): project `library-web` runs Caddy with automatic HTTPS and the `sync` service that pulls this repo.
 
-## API (`api/`) & App v37 ("Google Cloud Accounts, Cross-Device Sync, Public DNA Passports & Real Friends")
+## API (`api/`) & App v38 ("The Living Reading Companion: Full Book Actions, Currently Reading & Notes, Series Order, Personal Book-Passing & Community Pulse")
 
 `api/server.js` runs on the VPS as the `api` service and is reachable at `/api/*`:
-- `GET /api/auth/me`, `POST /api/auth/google`, `POST /api/auth/logout`, `PUT /api/me/state`, `PUT /api/me/profile`: Real Google Identity Services RS256 sign-in, 90-day `HttpOnly` sessions (`sdna_user`), non-destructive local + cloud Story DNA merge, and debounced cross-device genome auto-sync.
-- `GET /u/<handle>` & `GET /api/passport/<handle>` & `GET /api/og?u=<handle>`: Permanent Public DNA Passports (`https://yourstorydna.com/u/<handle>`) with dynamic `1200x630` PNG Open Graph social preview cards, 1-tap Two-Reader DNA Splice, and 1-tap Friend connect.
-- `GET /api/friends/search`, `POST /api/friends/add`, `DELETE /api/friends/<handle>`, `POST /api/friends/send`, `POST /api/inbox/<id>/dismiss`: Real Friend shelves, live Story DNA affinity ranking, and a 1-tap Book Passing Inbox (`deploy/001_readers.sql`).
+- `GET /api/auth/me`, `POST /api/auth/google`, `POST /api/auth/logout`, `PUT /api/me/state`, `PUT /api/me/profile`: Real Google Identity Services RS256 sign-in, 90-day `HttpOnly` sessions (`sdna_user`), non-destructive local + cloud Story DNA merge (including `Currently Reading` and per-book `Reader Notes`), and debounced cross-device genome auto-sync.
+- `GET /u/<handle>`, `GET /api/passport/<handle>`, `GET /api/pulse`, `GET /api/og?u=<handle>`: Permanent Public DNA Passports (`https://yourstorydna.com/u/<handle>`) with `Currently Reading` shelves, reader notes, live `% DNA Resonance`, dynamic `1200x630` PNG Open Graph social preview cards, 1-tap Two-Reader DNA Splice, 1-tap Friend connect, and live Community Pulse discovery.
+- `GET /api/friends/search`, `POST /api/friends/add`, `DELETE /api/friends/<handle>`, `POST /api/friends/send`, `POST /api/inbox/<id>/dismiss`: Real Friend shelves, live Story DNA affinity ranking, and a 1-tap Book Passing Inbox with personal notes (`deploy/001_readers.sql`).
+- Full 3D Book Detail Companion (`openBook` in `site/index.html`): live `XX% DNA Match` badge, `Start reading` (`Currently Reading`), `Add to my DNA`, `Ask Librarian`, `Share`, `Send to friend` with personal note, cloud-synced reading notes, and multi-book **Series Reading Order** rails (`Start at #1` guardrails).
 - `POST /api/sample` runs validated Story DNA lookup & character prompts across 6 genres (Sci-fi, Fantasy, Thriller & mystery, Horror & weird, Literary fiction, Historical & adventure).
 - `POST /api/chat` powers **The Librarian** (`site/librarian.js`) over `api/library.json` (2,748 books, 524 genes + Vibes), supporting live SSE token streaming, active Reader Genome awareness (skips already-read books), and inline 1-tap `+ Queue` buttons.
 - `POST /api/media-dna` translates films, TV shows, anime, and games into Story DNA genes + matching books.

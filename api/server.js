@@ -806,7 +806,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/api/media-dna' && req.method === 'POST') return await mediaDna(req, res, ip);
     if (path === '/api/scan-shelf' && req.method === 'POST') return await scanShelf(req, res, ip);
     if (path === '/api/chat' && req.method === 'POST') return await chat(req, res, { ip, send, body, secret, settings, limited, db, countUsage, checkSameOrigin });
-    if (path.startsWith('/api/auth/') || path.startsWith('/api/me/') || path.startsWith('/api/passport/') || path.startsWith('/api/friends') || path.startsWith('/api/inbox/')) {
+    if (path === '/api/pulse' || path.startsWith('/api/auth/') || path.startsWith('/api/me/') || path.startsWith('/api/passport/') || path.startsWith('/api/friends') || path.startsWith('/api/inbox/')) {
       return await handleReaderRoutes(req, res, {
         path, parsedUrl, ip, db, ensure, send, body, limited, checkSameOrigin, cookies,
         verifyGoogle, getGoogleClientId, tagSet: TAG_SET, sanitizeBookPayload, allowLocal: ALLOW_LOCAL,

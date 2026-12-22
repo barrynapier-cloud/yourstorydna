@@ -431,23 +431,137 @@ function fulfillHTML(b) {
   const ol = b.ol ? `https://openlibrary.org${b.ol}` : `https://openlibrary.org/search?q=${q}`;
   return `<div class="d-get"><span class="d-gk">Get or borrow this book</span><div class="d-gl">${free}<a class="d-lnk libby" href="https://www.overdrive.com/search?q=${q}" target="_blank" rel="noopener noreferrer">Borrow free (Libby)</a><a class="d-lnk" href="https://bookshop.org/beta-search?keywords=${q}" target="_blank" rel="noopener noreferrer">Bookshop.org</a><a class="d-lnk" href="${esc(amz)}" target="_blank" rel="noopener noreferrer">Kindle / Amazon</a><a class="d-lnk" href="https://www.audible.com/search?keywords=${q}" target="_blank" rel="noopener noreferrer">Audiobook</a><a class="d-lnk" href="${esc(ol)}" target="_blank" rel="noopener noreferrer">Open Library</a></div></div>`;
 }
+function seriesBooks(b) {
+  if (!b || !b.series) return [];
+  const key = b.series.toLowerCase();
+  return B.filter(x => x.series && x.series.toLowerCase() === key)
+    .sort((x, y) => ((x.no || 999) - (y.no || 999)) || ((x.y || 9999) - (y.y || 9999)) || x.t.localeCompare(y.t));
+}
+function seriesHTML(b, S) {
+  const sb = seriesBooks(b);
+  if (sb.length < 2) return '';
+  const first = sb[0], warn = b.no > 1 && first && first.id !== b.id && !(S.books || []).includes(first.id);
+  return `<div class="d-ser">
+    <div class="d-ser-h"><span>${esc(b.series)} series · ${sb.length} sequenced</span>${warn ? `<button type="button" class="d-ser-1" data-sopen="${esc(first.id)}">Start at #1: ${esc(first.t)} &rarr;</button>` : ''}</div>
+    <div class="d-ser-r">${sb.map(x => `<button type="button" class="d-ser-b${x.id === b.id ? ' on' : ''}${(S.books || []).includes(x.id) ? ' rd' : ''}" data-sopen="${esc(x.id)}">${x.no ? `<i>#${x.no}</i>` : ''}<span>${esc(x.t)}</span></button>`).join('')}</div>
+  </div>`;
+}
 function detailHTML(b, S) {
-  return `<p class="d-kick">${esc(GENRES[b.genre] || 'Fiction')}${b.y ? ' · ' + b.y : ''}${b.pg ? ' · ' + b.pg + ' pages' : ''}${b.series ? ' · ' + esc(b.series) + (b.no ? ' ' + b.no : '') : ''}</p>
-<h2 class="d-t">${esc(b.t)}</h2><p class="d-a">${esc(b.a)}</p>${b.about ? `<p class="d-about">${esc(b.about)}</p>` : ''}<p class="d-line">${esc(line(b))}</p>
-<div class="d-act"><button class="btn pri" data-q>${S.q.includes(b.id) ? 'In your queue' : 'Add to queue'}</button></div>
+  const inBooks = (S.books || []).includes(b.id), inOff = (S.off || []).includes(b.id), inNow = (S.now || []).includes(b.id), inQ = (S.q || []).includes(b.id);
+  const hasDna = typeof act === 'function' && act().length > 0;
+  const pct = !inBooks && hasDna && typeof matchPct === 'function' ? matchPct(b) : 0;
+  const noteVal = (S.notes && S.notes[b.id]) || '';
+  return `<p class="d-kick">${esc(GENRES[b.genre] || 'Fiction')}${b.y ? ' · ' + b.y : ''}${b.pg ? ' · ' + b.pg + ' pages' : ''}${b.series ? ' · ' + esc(b.series) + (b.no ? ' #' + b.no : '') : ''}</p>
+<h2 class="d-t">${esc(b.t)}</h2><p class="d-a">${esc(b.a)}</p>
+${pct ? `<div class="d-dna"><b>${pct}% DNA Match</b><span>${esc(why(b))}</span></div>` : inBooks ? `<div class="d-dna own"><b>${inOff ? 'Read · Out of active DNA' : 'In Your Story DNA'}</b><span>${tagsOf(b).some(t => S.love[b.id + '|' + t]) ? 'Loved: ' + esc(tagsOf(b).filter(t => S.love[b.id + '|' + t]).map(t => tl(t)).join(', ')) : 'Tap the genes you loved below to sharpen your matches.'}</span></div>` : ''}
+${b.about ? `<p class="d-about">${esc(b.about)}</p>` : ''}<p class="d-line">${esc(line(b))}</p>
+<div class="d-act">
+  ${inBooks
+    ? `<button class="btn pri" data-bdna>${inOff ? 'Put back in my DNA' : 'In your Story DNA'}</button>`
+    : `<button class="btn pri" data-q>${inQ ? 'In your queue' : 'Add to queue'}</button><button class="btn${inNow ? ' now' : ''}" data-now>${inNow ? 'Reading now' : 'Start reading'}</button><button class="btn dna" data-bdna>Add to my DNA</button>`}
+  <button class="btn sm" data-blib>Ask Librarian</button>
+  <button class="btn sm" data-bshare>Share</button>
+  <button class="btn sm" data-bsend>Send to friend</button>
+</div>
+<div class="d-sendbox" hidden></div>
+${seriesHTML(b, S)}
 ${fulfillHTML(b)}
 ${typeof readersHTML === 'function' ? readersHTML(b) : ''}
-<h3>What did it for you?</h3><div class="d-ing">${tagsOf(b).map(t => `<button class="ing${S.love[b.id + '|' + t] ? ' on' : ''}" data-love="${t}" title="${esc(TAGS[t][1])}">${tl(t)}</button>`).join('')}</div>
+<h3>What did it for you? <small>${inBooks ? 'shapes your strands' : 'tapping a gene adds this book to your DNA'}</small></h3><div class="d-ing">${tagsOf(b).map(t => `<button class="ing${S.love[b.id + '|' + t] ? ' on' : ''}" data-love="${t}" title="${esc(TAGS[t][1])}">${tl(t)}</button>`).join('')}</div>
 <h3>How it feels</h3><div class="d-feel">${AXES.map((a, i) => `<div class="feel"><span>${a[2]}</span><i><b style="left:${(b.ax[i] - 1) * 25}%"></b></i><span>${a[3]}</span></div>`).join('')}</div>
-<h3>Your verdict <small>pick up to two</small></h3><div class="d-verd">${VERD.map(v => `<button class="vd${(S.v[b.id] || []).includes(v[0]) ? ' on' : ''}" data-vd="${v[0]}">${v[1]}</button>`).join('')}</div>`;
+<h3>Your verdict <small>pick up to two</small></h3><div class="d-verd">${VERD.map(v => `<button class="vd${(S.v[b.id] || []).includes(v[0]) ? ' on' : ''}" data-vd="${v[0]}">${v[1]}</button>`).join('')}</div>
+<h3>Your reading note <small>synced across devices</small></h3>
+<div class="d-note"><input type="text" maxlength="240" data-bnote placeholder="What stuck with you, who recommended it, or where you left off..." value="${esc(noteVal)}" aria-label="Your note on ${esc(b.t)}"></div>`;
 }
-function wireDetail(root, cur, S, after) {
+function wireDetail(root, cur, S, after, reopen) {
+  let noteTimer = 0;
+  root.addEventListener('input', e => {
+    const inp = e.target.closest('[data-bnote]'); if (!inp) return;
+    const b = cur(); if (!b) return;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {
+      S.notes = S.notes && typeof S.notes === 'object' ? S.notes : {};
+      const val = inp.value.replace(/\u2014/g, ', ').replace(/\s+/g, ' ').trim().slice(0, 240);
+      if (val) S.notes[b.id] = val; else delete S.notes[b.id];
+      S.save();
+    }, 350);
+  });
   root.addEventListener('click', e => {
     const b = cur(), t = e.target.closest('button'); if (!b || !t) return;
-    if (t.dataset.love) { const k = b.id + '|' + t.dataset.love; S.love[k] ? delete S.love[k] : S.love[k] = 1; t.classList.toggle('on'); }
-    else if (t.dataset.vd) { let v = S.v[b.id] || []; v = v.includes(t.dataset.vd) ? v.filter(k => k !== t.dataset.vd) : [...v, t.dataset.vd].slice(-2); S.v[b.id] = v; root.querySelectorAll('.vd').forEach(n => n.classList.toggle('on', v.includes(n.dataset.vd))); }
-    else if ('q' in t.dataset) { S.q = S.q.includes(b.id) ? S.q.filter(k => k !== b.id) : [...S.q, b.id]; t.textContent = S.q.includes(b.id) ? 'In your queue' : 'Add to queue'; }
-    else return;
+    if (t.dataset.sopen) { const nb = byId[t.dataset.sopen]; if (nb && reopen) reopen(nb); return; }
+    if (t.dataset.blib != null) {
+      closeBook();
+      if (window.Librarian && window.Librarian.ask) window.Librarian.ask(`Should I read ${b.t} by ${b.a}? Tell me how its Story DNA fits me, spoiler-free.`, b.id);
+      else toast('The Librarian is warming up. Try the button in the corner.');
+      return;
+    }
+    if (t.dataset.bshare != null) {
+      copy(`https://yourstorydna.com/?book=${encodeURIComponent(b.id)}`, `Copied link to ${b.t}.`);
+      return;
+    }
+    if (t.dataset.bsend != null) {
+      if (!isCloudUser()) { closeBook(); if (window.Observatory && window.Observatory.openAuthModal) window.Observatory.openAuthModal('signin'); return; }
+      const mf = myFriends();
+      if (!mf.length) { closeBook(); go('play', { drawer: 'friends' }); toast('Add a friend first to pass books to their inbox.'); return; }
+      const box = root.querySelector('.d-sendbox');
+      if (!box) return;
+      box.hidden = !box.hidden;
+      if (!box.hidden) {
+        box.innerHTML = `<div class="sendto" style="margin-top:12px;padding:12px;border-radius:14px;background:#ffffff0a;border:1px solid var(--line)"><input class="send-note" type="text" maxlength="180" placeholder="Add a personal note (optional, e.g. Read this for the ending)"><b>Pass ${esc(b.t)} to</b>${mf.map(x => `<button type="button" class="glass" data-obsend="${esc(x.handle || x.id)}">${ava(x)}${esc(x.name.split(' ')[0])}</button>`).join('')}</div>`;
+        const ni = box.querySelector('.send-note'); if (ni) ni.focus();
+      }
+      return;
+    }
+    if (t.dataset.obsend) {
+      const toH = t.dataset.obsend, box = root.querySelector('.d-sendbox'), note = (box && box.querySelector('.send-note') ? box.querySelector('.send-note').value : '').trim();
+      t.disabled = true;
+      fetch('/api/friends/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toHandle: toH, bookId: b.id, note }) })
+        .then(r => r.json()).then(j => {
+          if (box) box.hidden = true;
+          toast(j && j.ok ? `Sent ${b.t} to @${toH}'s inbox.` : 'Could not send book right now.');
+        }).catch(() => { t.disabled = false; toast('Could not send book right now.'); });
+      return;
+    }
+    if (t.dataset.love) {
+      const k = b.id + '|' + t.dataset.love;
+      S.love[k] ? delete S.love[k] : S.love[k] = 1;
+      t.classList.toggle('on', !!S.love[k]);
+      if (S.love[k] && !S.books.includes(b.id)) {
+        S.books.push(b.id); S.q = S.q.filter(x => x !== b.id); S.now = (S.now || []).filter(x => x !== b.id); S.seen[b.id] = 1;
+        if (S.books.length) { S.step = 'play'; live = true; }
+        toast(`Added ${b.t} and ${tl(t.dataset.love)} to your Story DNA.`);
+      }
+    } else if (t.dataset.vd) {
+      let v = S.v[b.id] || []; v = v.includes(t.dataset.vd) ? v.filter(k => k !== t.dataset.vd) : [...v, t.dataset.vd].slice(-2); S.v[b.id] = v;
+      root.querySelectorAll('.vd').forEach(n => n.classList.toggle('on', v.includes(n.dataset.vd)));
+    } else if ('q' in t.dataset) {
+      const add = !S.q.includes(b.id);
+      S.q = add ? [...S.q, b.id] : S.q.filter(k => k !== b.id);
+      if (add) S.now = (S.now || []).filter(k => k !== b.id);
+      t.textContent = S.q.includes(b.id) ? 'In your queue' : 'Add to queue';
+      const nb = root.querySelector('[data-now]'); if (nb) { nb.classList.remove('now'); nb.textContent = 'Start reading'; }
+    } else if ('now' in t.dataset) {
+      S.now = Array.isArray(S.now) ? S.now : [];
+      const add = !S.now.includes(b.id);
+      S.now = add ? [b.id, ...S.now.filter(k => k !== b.id)] : S.now.filter(k => k !== b.id);
+      if (add) S.q = S.q.filter(k => k !== b.id);
+      t.classList.toggle('now', add);
+      t.textContent = add ? 'Reading now' : 'Start reading';
+      const qb = root.querySelector('[data-q]'); if (qb) qb.textContent = S.q.includes(b.id) ? 'In your queue' : 'Add to queue';
+      toast(add ? `Marked ${b.t} as Currently Reading.` : `Removed ${b.t} from Currently Reading.`);
+    } else if ('bdna' in t.dataset) {
+      if (S.books.includes(b.id)) {
+        if (S.off.includes(b.id)) { S.off = S.off.filter(k => k !== b.id); t.textContent = 'In your Story DNA'; toast(`${b.t} is back in your active Story DNA.`); }
+        else { closeBook(); go('genes', { todo: [S.books.indexOf(b.id)], after: 'play' }); return; }
+      } else {
+        S.books.push(b.id); S.q = S.q.filter(k => k !== b.id); S.now = (S.now || []).filter(k => k !== b.id);
+        S.step = 'play'; live = true; S.save(); after && after();
+        closeBook();
+        if (S.books.length === 1 && step === 'land') go('genes', { todo: [0], after: 'build' });
+        else { grown = [b.id]; go('genes', { todo: [S.books.length - 1], after: 'play' }); }
+        return;
+      }
+    } else return;
     S.save(); after && after();
   });
 }
@@ -476,7 +590,23 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .d-lnk:hover{border-color:#5CE1FF;color:#fff;background:#5CE1FF1f}
 .d-lnk.libby{border-color:#7CE6B866;background:#7CE6B814;color:#9FF5CE}
 .d-lnk.free{border-color:#5CE1FF88;background:#5CE1FF1f;color:#5CE1FF}
-.btn{min-height:48px;padding:0 24px;border-radius:999px;border:1.5px solid var(--ink);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;font:inherit;font-weight:600;font-size:15px;background:none;cursor:pointer}.btn.pri{background:var(--ink);color:var(--bg)}
+.btn{min-height:46px;padding:0 20px;border-radius:999px;border:1.5px solid var(--line,#ffffff38);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;font:inherit;font-weight:700;font-size:14.5px;background:#ffffff08;cursor:pointer;transition:border-color .16s,background .16s,color .16s}.btn:hover{border-color:var(--acc,#5CE1FF);color:#fff}.btn.pri{background:var(--acc,#5CE1FF);border-color:var(--acc,#5CE1FF);color:var(--acc-ink,#03040C);font-weight:800}.btn.dna{border-color:#FF4FD888;background:#FF4FD814;color:#FFD4F5}.btn.now{border-color:#7CE6B899;background:#7CE6B820;color:#9FF5CE}.btn.sm{min-height:40px;padding:0 15px;font-size:13px;font-weight:700}
+.d-dna{margin:.9em 0 0;padding:10px 14px;border-radius:14px;background:linear-gradient(120deg,#5CE1FF1a,#B79CFF12);border:1px solid #5CE1FF55;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.d-dna b{font:800 13.5px/1.1 Unbounded,sans-serif;color:#5CE1FF;white-space:nowrap}
+.d-dna.own{background:linear-gradient(120deg,#7CE6B81a,#5CE1FF10);border-color:#7CE6B866}.d-dna.own b{color:#9FF5CE}
+.d-dna span{font-size:13.5px;color:#DCE5FF;line-height:1.38}
+.d-ser{margin-top:1.1em;padding:12px 14px;border-radius:14px;background:#ffffff07;border:1px solid var(--line,#ffffff22)}
+.d-ser-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;font:800 11px/1.2 Manrope,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--mute,#AEB9DA)}
+.d-ser-1{font:800 12px/1 Manrope,sans-serif;letter-spacing:0;text-transform:none;padding:6px 11px;border-radius:999px;border:1px solid #FFC85788;background:#FFC8571c;color:#FFE094;cursor:pointer}
+.d-ser-r{display:flex;gap:7px;overflow-x:auto;padding-bottom:3px;scrollbar-width:thin}
+.d-ser-b{flex:none;min-height:34px;padding:0 11px;border-radius:9px;border:1px solid #ffffff22;background:#ffffff08;color:#DCE5FF;font:700 12.5px/1 Manrope,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.d-ser-b i{font-style:normal;color:#5CE1FF;font-weight:800}
+.d-ser-b.on{background:#5CE1FF26;border-color:#5CE1FF;color:#fff}
+.d-ser-b.rd{border-color:#7CE6B866}
+.d-note input,.send-note{width:100%;height:44px;border-radius:11px;border:1.5px solid var(--line,#ffffff28);background:#040610aa;color:#fff;padding:0 14px;font:500 15px Manrope,sans-serif;outline:none}
+.d-note input:focus,.send-note:focus{border-color:var(--acc,#5CE1FF)}
+.send-note{margin-bottom:6px}
+.m-pill{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#5CE1FF22;border:1px solid #5CE1FF66;color:#5CE1FF;font:800 10.5px/1.2 Manrope,sans-serif;letter-spacing:.08em;vertical-align:middle}
 :focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 </style>`);
 
@@ -664,7 +794,7 @@ function openBook(b, S, o = {}) {
   (o.cta ? (Array.isArray(o.cta[0]) ? o.cta : [o.cta]) : []).forEach(ct => { const c = document.createElement('button'); c.className = 'btn'; c.textContent = ct[0]; c.onclick = () => { closeBook(); ct[1](b); }; el.querySelector('.d-act').append(c); });
   const nx = el.querySelector('.ob-next');
   nearest(b, 6).forEach(n => { const c = cover(n, 'button'); c.setAttribute('aria-label', `${n.t} by ${n.a}`); c.title = n.t; c.onclick = () => openBook(n, S, o); nx.append(c); });
-  wireDetail(el.querySelector('.ob-panel'), () => b, S, () => o.after && o.after());
+  wireDetail(el.querySelector('.ob-panel'), () => b, S, () => { remodel(); head(); o.after && o.after(); }, nb => openBook(nb, S, o));
   el.addEventListener('click', e => { if (e.target === el || e.target.classList.contains('ob-in') || e.target.closest('.ob-x')) closeBook(); });
   const bk = el.querySelector('.bk');
   el.addEventListener('pointermove', e => { if (calm) return; bk.style.setProperty('--ry', ((e.clientX / innerWidth - .5) * 26).toFixed(1) + 'deg'); bk.style.setProperty('--rx', ((.5 - e.clientY / innerHeight) * 14).toFixed(1) + 'deg'); });
@@ -819,7 +949,7 @@ const S = store(V.key), ui = $('panel'), wd = $('wd'), hud = $('hud'), card = $(
 // Unresolved titles must survive a failed catalog fetch. Only remember missing
 // IDs so late responses cannot undo a removal or reset made on this device.
 let _applyingCloud = false, _saveHooks = [], cloudFriends = null, cloudInbox = [], readerPool = [];
-const pendingShelf = { books: [], q: [], off: [] };
+const pendingShelf = { books: [], q: [], off: [], now: [] };
 const shelfKeys = Object.keys(pendingShelf);
 const hasTitle = id => Object.hasOwn(byId, id);
 function loadShelf(source) {
@@ -829,6 +959,7 @@ function loadShelf(source) {
     S[key] = ids.filter(hasTitle);
   }
   S.q = S.q.filter(id => !S.books.includes(id));
+  S.now = S.now.filter(id => !S.books.includes(id));
   S.off = S.off.filter(id => S.books.includes(id));
 }
 function shelfSnapshot() {
@@ -840,7 +971,7 @@ function shelfSnapshot() {
 }; }
 S.custom = Array.isArray(S.custom) ? S.custom : []; S.custom.forEach(b => { if (!byId[b.id]) { B.push(b); byId[b.id] = b; } });
 loadShelf(S);
-S.nope = S.nope || []; S.seen = S.seen || {};
+S.nope = S.nope || []; S.seen = S.seen || {}; S.notes = S.notes && typeof S.notes === 'object' && !Array.isArray(S.notes) ? S.notes : {};
 S.friends = Array.isArray(S.friends) ? S.friends : []; S.sent = Array.isArray(S.sent) ? S.sent : [];
 const act = () => S.books.filter(id => !S.off.includes(id)), view = { x: 0, y: 0, z: 1 };
 let focus = null, DB = null;
@@ -854,6 +985,13 @@ const topGenes = () => Object.entries(weights()).sort((a, b) => b[1] - a[1] || g
 const avg = () => { const a = act(); return a.length ? [0, 1, 2, 3, 4].map(i => a.reduce((s, id) => s + byId[id].ax[i], 0) / a.length) : null; };
 const word = (w, m) => w >= 1 && w === m ? 'Strongest' : w >= 2 ? 'Strong' : w >= 1 ? 'Present' : 'Faint';
 function score(b, w, a) { let s = 0, d = 0; b.tags.forEach(t => s += w[t] || 0); if (a) for (let i = 0; i < 5; i++) d += Math.abs(b.ax[i] - a[i]); return s * 2 + (1 - d / 20) * 3; }
+function matchPct(b) {
+  if (!b || !act().length) return 0;
+  const w = weights(), a = avg(), topMax = Object.values(w).sort((p, q) => q - p).slice(0, 4).reduce((s, v) => s + v, 0) || 1;
+  const gRatio = clamp(tagsOf(b).reduce((s, t) => s + (w[t] || 0), 0) / topMax, 0, 1);
+  let aRatio = .72; if (a && b.ax) { let d = 0; for (let i = 0; i < 5; i++) d += Math.abs(b.ax[i] - a[i]); aRatio = 1 - d / 20; }
+  return clamp(Math.round(gRatio * 68 + aRatio * 31), 38, 99);
+}
 function recs(n) { const w = weights(), a = avg(), ser = new Set(), out = [];
   const r = B.filter(b => !S.books.includes(b.id) && !S.nope.includes(b.id)).map(b => [score(b, w, a), b]).sort((p, q) => q[0] - p[0]);
   for (const [, b] of r) { if (b.series && ser.has(b.series)) continue; if (b.series) ser.add(b.series); out.push(b); if (out.length === n) break; } return out; }
@@ -921,7 +1059,7 @@ function onCatalogHydrated() {
   for (const key of shelfKeys) {
     pendingShelf[key] = pendingShelf[key].filter(id => {
       if (!hasTitle(id)) return true;
-      const include = key === 'books' ? !S.nope.includes(id) : key === 'q' ? !S.books.includes(id) : S.books.includes(id);
+      const include = key === 'books' ? !S.nope.includes(id) : key === 'q' || key === 'now' ? !S.books.includes(id) : S.books.includes(id);
       if (include && !S[key].includes(id)) { S[key].push(id); changed = true; }
       return false;
     });
@@ -1067,7 +1205,7 @@ function head() {
   if (l2a) { l2a.textContent = isCloudUser() ? `@${S.user.handle} · Synced` : 'Sign in'; l2a.dataset.act = isCloudUser() ? 'account' : 'google'; }
   const pips = [['pick', V.pip[0]], ['genes', V.pip[1]], ['build', V.pip[2]]], idx = pips.findIndex(p => p[0] === step);
   hud.innerHTML = MARK + (step === 'play'
-    ? `<nav class="hud-seg" aria-label="Library sections"><button class="seg-b${!drawer ? ' on' : ''}" data-act="constellation"><span class="lg">Constellation</span><span class="sm-only">Map</span></button><button class="seg-b${drawer === 'vibes' ? ' on' : ''}" data-act="vibes">Vibes</button><button class="seg-b${drawer === 'next' ? ' on' : ''}" data-act="next">Next 5</button><button class="seg-b${drawer === 'lib' ? ' on' : ''}" data-act="lib"><span class="lg">Shelf</span><span class="sm-only">My</span><em>${S.books.length + S.q.length}</em></button><button class="seg-b${drawer === 'friends' ? ' on' : ''}" data-act="friends"><span class="lg">Friends</span><span class="sm-only">Pals</span>${cloudInbox.length ? `<em>${cloudInbox.length}</em>` : ''}</button><button class="seg-b${drawer === 'all' ? ' on' : ''}" data-act="all"><span class="lg">Catalog</span><span class="sm-only">All</span></button></nav><div class="hud-end"><button class="glass sm-p" data-act="omni">+ <span class="lg">Sequence</span><span class="sm-only">Add</span></button><button class="glass sm-p" data-act="splice"><span class="lg">Splice </span>DNA</button><button class="glass sm-p${drawer === 'me' ? ' on' : ''}" data-act="me" aria-label="My character"><span class="lg">Card</span><i class="cnt">LV ${heroModel().lv}</i></button></div>`
+    ? `<nav class="hud-seg" aria-label="Library sections"><button class="seg-b${!drawer ? ' on' : ''}" data-act="constellation"><span class="lg">Constellation</span><span class="sm-only">Map</span></button><button class="seg-b${drawer === 'vibes' ? ' on' : ''}" data-act="vibes">Vibes</button><button class="seg-b${drawer === 'next' ? ' on' : ''}" data-act="next">Next 5</button><button class="seg-b${drawer === 'lib' ? ' on' : ''}" data-act="lib"><span class="lg">Shelf</span><span class="sm-only">My</span><em>${S.books.length + S.q.length + (S.now || []).length}</em></button><button class="seg-b${drawer === 'friends' ? ' on' : ''}" data-act="friends"><span class="lg">Friends</span><span class="sm-only">Pals</span>${cloudInbox.length ? `<em>${cloudInbox.length}</em>` : ''}</button><button class="seg-b${drawer === 'all' ? ' on' : ''}" data-act="all"><span class="lg">Catalog</span><span class="sm-only">All</span></button></nav><div class="hud-end"><button class="glass sm-p" data-act="omni">+ <span class="lg">Sequence</span><span class="sm-only">Add</span></button><button class="glass sm-p" data-act="splice"><span class="lg">Splice </span>DNA</button><button class="glass sm-p${drawer === 'me' ? ' on' : ''}" data-act="me" aria-label="My character"><span class="lg">Card</span><i class="cnt">LV ${heroModel().lv}</i></button></div>`
     : step === 'mix' ? `<button class="glass" data-act="quit">${live ? 'Back to constellation' : 'Exit'}</button>` : `<ol class="pips">${pips.map((p, i) => `<li class="${i === idx ? 'now' : i < idx ? 'done' : ''}"><i>${i + 1}</i><span>${p[1]}</span></li>`).join('')}</ol><button class="glass" data-act="quit">${live ? 'Back to constellation' : 'Exit'}</button>`);
 }
 const shelf = (ids, cap) => `<div class="shelf">${ids.map(id => `<div><span data-slot="${id}" data-open="${id}"></span><small>${cap(byId[id])}</small></div>`).join('')}</div>`;
@@ -1088,12 +1226,13 @@ function render() {
 <div class="mix"><div class="genes mixg">${Object.keys(TAGS).filter(t => t !== 'standalone' && t !== 'series_start').map(t => `<button class="gene" data-mix="${t}" aria-pressed="${S.mix.includes(t)}" style="--g:${gcol(t)}"><b>${tl(t)}</b><span>${esc(TAGS[t][1])}</span></button>`).join('')}</div><div id="mixout" aria-live="polite"></div></div>
 <div class="foot"><button class="go" data-act="quit">${live ? 'Back to my genome' : 'Back'}</button>${live ? `<button class="glass${S.mixOn ? ' on' : ''}" data-act="mixon" aria-pressed="${!!S.mixOn}">${S.mixOn ? 'This mix is shaping your genome' : 'Use this mix in my genome too'}</button>` : `<button class="glass" data-go="pick">Start from books I loved</button>`}<button class="glass" data-act="mixclear">Clear</button></div>`; }
   else if (step === 'build') { cls = 'boot'; h = '<div id="boot"></div>'; }
-  else if (step === 'play' && drawer === 'lib') { cls = 'big'; const g = topGenes().filter(e => e[1] >= 1), m = g.length ? g[0][1] : 0, dna = act(), tab = libTab;
+  else if (step === 'play' && drawer === 'lib') { cls = 'big'; const g = topGenes().filter(e => e[1] >= 1), m = g.length ? g[0][1] : 0, dna = act(), nowList = (S.now || []).filter(id => byId[id]), tab = libTab;
     const row = (b, body, btn) => `<div class="frec"><span data-slot="${b.id}" data-open="${b.id}"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)}${b.y ? ' · ' + b.y : ''}</em>${body}<div class="fbtn">${btn}</div></div></div>`;
-    h = `<p class="kick">My books</p><h1>${tab === 'queue' ? 'Your queue: what you want to read next.' : tab === 'read' ? 'Read: every book you have finished.' : 'Your DNA: the books that shape what the engine finds.'}</h1>
-<div class="tabs" role="tablist">${[['queue', 'Queue', S.q.length], ['read', 'Read', S.books.length], ['dna', 'In my DNA', dna.length]].map(t => `<button class="chip${tab === t[0] ? ' on' : ''}" role="tab" aria-selected="${tab === t[0]}" data-lib="${t[0]}">${t[1]}<em>${t[2]}</em></button>`).join('')}</div>
-${tab === 'queue' ? `<p class="lede sm">Books you have not read yet. They do not change your DNA. When you finish one, mark it read or add it to your DNA.</p>${S.q.length ? `<div class="frecs">${S.q.map(id => byId[id]).filter(Boolean).map(b => { const gm = mine(b).slice(0, 3), f = S.user ? lovedBy(b.id) : []; return row(b, `${gm.length ? `<p class="dots">${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}<p>${f.length ? 'Loved by ' + esc(f[0].name.split(' ')[0]) + '. ' : ''}${esc(why(b))}</p>`, `<button class="go sm" data-dna="${b.id}">Add to my DNA</button><button class="glass" data-read="${b.id}">I've read it</button><button class="glass" data-q="${b.id}">Remove</button>`); }).join('')}</div>` : '<div class="empty">Your queue is empty. Pick your next five, or browse all the books and add what looks good.</div>'}`
-    : tab === 'read' ? `<p class="lede sm">Every book here builds your character. Only the ones in your DNA steer your matches.</p><div class="frecs">${S.books.map(id => byId[id]).filter(Boolean).map(b => { const on = !S.off.includes(b.id), lv = tagsOf(b).filter(t => S.love[b.id + '|' + t]); return row(b, `<p class="stat ${on ? 'in' : ''}">${on ? 'In your DNA' : 'Read, not in your DNA'}</p>${lv.length ? `<p class="dots">${lv.slice(0, 4).map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : '<p>You have not said what you loved here yet.</p>'}`, `<button class="${on ? 'glass' : 'go sm'}" data-tree="${b.id}" aria-pressed="${on}">${on ? 'Take out of my DNA' : 'Add to my DNA'}</button><button class="glass" data-retag="${b.id}">Change what I loved</button>`); }).join('')}</div>`
+    h = `<p class="kick">My books</p><h1>${tab === 'now' ? 'Currently reading: what is on your nightstand.' : tab === 'queue' ? 'Your queue: what you want to read next.' : tab === 'read' ? 'Read: every book you have finished.' : 'Your DNA: the books that shape what the engine finds.'}</h1>
+<div class="tabs" role="tablist">${[['now', 'Reading', nowList.length], ['queue', 'Queue', S.q.length], ['read', 'Read', S.books.length], ['dna', 'In my DNA', dna.length]].map(t => `<button class="chip${tab === t[0] ? ' on' : ''}" role="tab" aria-selected="${tab === t[0]}" data-lib="${t[0]}">${t[1]}<em>${t[2]}</em></button>`).join('')}</div>
+${tab === 'now' ? `<p class="lede sm">Track the books you are reading right now. Open any book to jot a reading note, and hit Finished when you turn the last page to absorb its Story DNA and level up your card.</p>${nowList.length ? `<div class="frecs">${nowList.map(id => byId[id]).filter(Boolean).map(b => { const gm = mine(b).slice(0, 3), nt = S.notes && S.notes[b.id]; return row(b, `${gm.length ? `<p class="dots">${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}${nt ? `<p style="color:#9FF5CE;font-style:italic">"${esc(nt)}"</p>` : `<p>${esc(why(b))}</p>`}`, `<button class="go sm" data-dna="${b.id}">Finished · Sequence DNA</button><button class="glass" data-open="${b.id}">${nt ? 'Edit note' : 'Add note'}</button><button class="glass" data-qmove="${b.id}">Move to queue</button>`); }).join('')}</div>` : '<div class="empty">Nothing marked Currently Reading yet. Start a book from your Queue or open any book and tap Start reading.</div>'}`
+    : tab === 'queue' ? `<p class="lede sm">Books you have not read yet. Start reading one anytime, or absorb it straight into your DNA when finished.</p>${S.q.length ? `<div class="frecs">${S.q.map(id => byId[id]).filter(Boolean).map(b => { const gm = mine(b).slice(0, 3), f = S.user ? lovedBy(b.id) : [], pct = act().length ? matchPct(b) : 0; return row(b, `${gm.length || pct ? `<p class="dots">${pct ? `<span style="--g:#5CE1FF">${pct}% match</span>` : ''}${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}<p>${f.length ? 'Loved by ' + esc(f[0].name.split(' ')[0]) + '. ' : ''}${esc(why(b))}</p>`, `<button class="go sm" data-startnow="${b.id}">Start reading</button><button class="glass dna" data-dna="${b.id}">Add to my DNA</button><button class="glass" data-q="${b.id}">Remove</button>`); }).join('')}</div>` : '<div class="empty">Your queue is empty. Pick your next five, try Blind Date, or browse all books and add what looks good.</div>'}`
+    : tab === 'read' ? `<p class="lede sm">Every book here builds your character. Only the ones in your DNA steer your matches.</p><div class="frecs">${S.books.map(id => byId[id]).filter(Boolean).map(b => { const on = !S.off.includes(b.id), lv = tagsOf(b).filter(t => S.love[b.id + '|' + t]), nt = S.notes && S.notes[b.id]; return row(b, `<p class="stat ${on ? 'in' : ''}">${on ? 'In your DNA' : 'Read, not in your DNA'}</p>${lv.length ? `<p class="dots">${lv.slice(0, 4).map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : '<p>You have not said what you loved here yet.</p>'}${nt ? `<p style="color:#DCE5FF;font-style:italic">"${esc(nt)}"</p>` : ''}`, `<button class="${on ? 'glass' : 'go sm'}" data-tree="${b.id}" aria-pressed="${on}">${on ? 'Take out of my DNA' : 'Add to my DNA'}</button><button class="glass" data-retag="${b.id}">Change what I loved</button><button class="glass" data-open="${b.id}">${nt ? 'Edit note' : 'Add note'}</button>`); }).join('')}</div>`
     : `<p class="say">${say()}</p><p class="cls">Reader class <b>${klass()}</b></p><ol class="str">${g.slice(0, 7).map(e => `<li style="--g:${gcol(e[0])};--w:${Math.round(e[1] / m * 100)}%"><span>${tl(e[0])}</span><i></i><em>${word(e[1], m)}</em></li>`).join('')}</ol>
 <h3>Your strands</h3><div class="famrow">${fams.map(f => `<span style="--g:${V.fam[f.i % V.fam.length]}"><b>${esc(f.name)}</b>${f.n} ${f.n === 1 ? 'book' : 'books'}, from ${esc(byId[f.seed].t)}</span>`).join('')}</div>
 <h3>Books in your DNA <small>each one starts a strand</small></h3><div class="shelf mine">${dna.map(id => { const b = byId[id], n = tagsOf(b).filter(t => S.love[id + '|' + t]).length; return `<div class="in"><span data-slot="${id}" data-open="${id}"></span><small><b>${esc(b.t)}</b>${n} ${n === 1 ? 'gene' : 'genes'} loved</small><button class="tog" data-tree="${id}" aria-pressed="true">Take out of my DNA</button></div>`; }).join('')}</div>${S.books.length > dna.length ? `<p class="note">${S.books.length - dna.length} more ${S.books.length - dna.length === 1 ? 'book is' : 'books are'} read but not in your DNA. Add them from the Read tab.</p>` : ''}`}
@@ -1165,7 +1304,7 @@ function says(b, fr) { const q = (b.says || []).slice(0, 2), fl = fr.slice(0, 2)
   if (!q.length && !fl.length) return ''; return `<div class="says"><h4>What readers say</h4><ul>${q.map(x => `<li class="q"><span>${esc(x.q)}${x.by || x.src ? `<em>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener nofollow" style="color:inherit">` : ''}${esc([x.by, x.src].filter(Boolean).join(', '))}${x.url ? '</a>' : ''}</em>` : ''}</span></li>`).join('')}${fl.join('')}</ul></div>`; }
 // the bar over the tree: show every family or just one, and move around
 function tools() { let el = $('tools'); if (!el) { el = document.createElement('nav'); el.id = 'tools'; el.setAttribute('aria-label', 'Genome strands'); document.body.append(el); } const on = step === 'play' && !drawer; el.hidden = !on; if (!on) return;
-  el.innerHTML = `<div class="fams"><button class="chip${focus ? '' : ' on'}" data-fam="">All strands</button>${fams.map(f => `<button class="chip${focus === f.seed ? ' on' : ''}" data-fam="${f.seed}" style="--g:${V.fam[f.i % V.fam.length]}"><i></i>${esc(f.name)}</button>`).join('')}</div><div class="zoom"><button class="chip mixc" data-go="mix">Mix DNA</button><button class="chip" data-zoom="-1" aria-label="Zoom out">&minus;</button><button class="chip" data-zoom="1" aria-label="Zoom in">+</button>${view.z !== 1 || view.x || view.y ? '<button class="chip" data-zoom="0">Reset</button>' : ''}</div>`; }
+  el.innerHTML = `<div class="fams"><button class="chip${focus ? '' : ' on'}" data-fam="">All strands</button>${fams.map(f => `<button class="chip${focus === f.seed ? ' on' : ''}" data-fam="${f.seed}" style="--g:${V.fam[f.i % V.fam.length]}"><i></i>${esc(f.name)}</button>`).join('')}</div><div class="zoom"><button class="chip mixc" data-act="surprise" title="Surface a high-match hidden gem from your Story DNA">Surprise</button><button class="chip mixc" data-go="mix">Mix DNA</button><button class="chip" data-zoom="-1" aria-label="Zoom out">&minus;</button><button class="chip" data-zoom="1" aria-label="Zoom in">+</button>${view.z !== 1 || view.x || view.y ? '<button class="chip" data-zoom="0">Reset</button>' : ''}</div>`; }
 function zoomAt(k, cx, cy) { const z = clamp(view.z * k, .5, 3); k = z / view.z; view.x = cx - (cx - view.x) * k; view.y = cy - (cy - view.y) * k; view.z = z; }
 function slots(root) { root.querySelectorAll('[data-slot]').forEach(s => { const c = cover(byId[s.dataset.slot], s.dataset.open ? 'button' : 'span'); if (s.dataset.open) { c.dataset.open = s.dataset.open; c.setAttribute('aria-label', 'Open ' + byId[s.dataset.slot].t); } s.replaceWith(c); }); }
 function side() {
@@ -1173,14 +1312,14 @@ function side() {
   document.body.classList.toggle('card-open', !card.hidden);
   tools();
   if (!play || !sel) return;
-  const n = N.get(sel), b = byId[sel], own = S.books.includes(sel), f = n && fams[n.fam], fr = S.user ? lovedBy(sel) : [], par = n && n.parent && byId[n.parent];
+  const n = N.get(sel), b = byId[sel], own = S.books.includes(sel), f = n && fams[n.fam], fr = S.user ? lovedBy(sel) : [], par = n && n.parent && byId[n.parent], pct = !own && act().length ? matchPct(b) : 0;
   card.style.setProperty('--g', n ? n.g : 'var(--acc)');
-  card.innerHTML = `<i class="card-grab" aria-hidden="true"></i><button class="x" data-sel="" aria-label="Close">Close</button><div class="chead"><span data-slot="${b.id}" data-open="${b.id}"></span><div><p class="kick">${own ? 'Your book' : n && n.wave === 2 ? V.rec2 : V.rec1}${f ? ' · ' + esc(f.name) + ' strand' : ''}</p><h2>${esc(b.t)}</h2><p class="by">${esc(b.a)}</p></div></div>
+  card.innerHTML = `<i class="card-grab" aria-hidden="true"></i><button class="x" data-sel="" aria-label="Close">Close</button><div class="chead"><span data-slot="${b.id}" data-open="${b.id}"></span><div><p class="kick">${own ? 'Your book' : n && n.wave === 2 ? V.rec2 : V.rec1}${f ? ' · ' + esc(f.name) + ' strand' : ''}${pct ? `<span class="m-pill">${pct}% match</span>` : ''}</p><h2>${esc(b.t)}</h2><p class="by">${esc(b.a)}</p></div></div>
 <p>${own ? (tagsOf(b).some(t => S.love[b.id + '|' + t]) ? `You loved ${list(tagsOf(b).filter(t => S.love[b.id + '|' + t]).map(t => tl(t).toLowerCase()))}.` : 'You have not said what you loved here yet.') : esc(why(b)) + (par ? ` ${esc(whyNext(par, b))}` : '')}</p>
 ${says(b, fr)}
 <div class="dots">${(own ? tagsOf(b).filter(t => S.love[b.id + '|' + t]) : mine(b)).slice(0, 5).map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</div>
-${sending ? `<div class="sendto"><b>Send to</b>${myFriends().map(x => `<button class="glass" data-sendto="${x.id}">${ava(x)}${esc(x.name.split(' ')[0])}</button>`).join('')}<button class="no" data-act="sendoff">Cancel</button></div>`
-    : `<div class="acts">${own ? `<button class="go" data-retag="${b.id}">Change what I loved</button>` : `<button class="go" data-q="${b.id}">${S.q.includes(b.id) ? 'In your queue' : 'Add to queue'}</button><button class="glass dna" data-dna="${b.id}">Add to my DNA</button><button class="glass" data-read="${b.id}">I\'ve read it</button><button class="no" data-nope="${b.id}">Not for me</button>`}<button class="glass" data-open="${b.id}">Open the book</button><button class="glass" data-act="send">Send to a friend</button></div>`}`;
+${sending ? `<div class="sendto"><input class="send-note" id="sendnote" type="text" maxlength="180" placeholder="Add a quick note (optional, e.g. Read this for the twist)"><b>Send to</b>${myFriends().map(x => `<button class="glass" data-sendto="${x.id}">${ava(x)}${esc(x.name.split(' ')[0])}</button>`).join('')}<button class="no" data-act="sendoff">Cancel</button></div>`
+    : `<div class="acts">${own ? `<button class="go" data-retag="${b.id}">Change what I loved</button>` : `<button class="go" data-q="${b.id}">${S.q.includes(b.id) ? 'In your queue' : 'Add to queue'}</button><button class="glass" data-startnow="${b.id}">${(S.now || []).includes(b.id) ? 'Reading now' : 'Start reading'}</button><button class="glass dna" data-dna="${b.id}">Add to my DNA</button><button class="no" data-nope="${b.id}">Not for me</button>`}<button class="glass" data-open="${b.id}">Open the book</button><button class="glass" data-act="send">Send to a friend</button></div>`}`;
   slots(card);
 }
 const bacts = b => S.books.includes(b.id) ? `<span class="stat ${S.off.includes(b.id) ? '' : 'in'}">${S.off.includes(b.id) ? 'Read' : 'Read, in your DNA'}</span>${S.off.includes(b.id) ? `<button class="glass dna" data-dna="${b.id}">Add to my DNA</button>` : ''}` : `<button class="go sm" data-q="${b.id}">${S.q.includes(b.id) ? 'In your queue' : 'Add to queue'}</button><button class="glass dna" data-dna="${b.id}">Add to my DNA</button><button class="glass" data-read="${b.id}">I've read it</button>`;
@@ -1244,9 +1383,21 @@ document.addEventListener('click', e => {
   if (d.act === 'gnext') { S.seen[S.books[todo[gi]]] = 1; S.save(); if (gi < todo.length - 1) return go('genes', { gi: gi + 1 }); if (after === 'build') return go('build'); if (grown.length && window.growOpen) { const ids = grown; grown = []; go('play'); return growOpen(ids); } const before = new Set(nodes.map(n => n.id)); go('play'); const fresh = nodes.filter(n => !before.has(n.id)).length; return toast(`${V.lv(S.books.length)}. ${fresh ? `Your genome gained ${fresh} new ${fresh === 1 ? 'match' : 'matches'}.` : 'Your strands just got sharper.'}`); }
   if (d.act === 'gback') return gi ? go('genes', { gi: gi - 1 }) : go(after === 'build' ? 'pick' : 'play');
   if (d.sel != null) return select(d.sel);
-  if (d.q) { S.q = S.q.includes(d.q) ? S.q.filter(k => k !== d.q) : [...S.q, d.q]; S.save(); remodel(); if (step === 'mix') mixUI(); else if (drawer) render(); else { head(); side(); } if (S.q.includes(d.q)) toast('Added to your queue.'); return; }
-  if (d.dna) { if (S.books.includes(d.dna)) { S.off = S.off.filter(k => k !== d.dna); S.save(); remodel(); render(); return toast(`${byId[d.dna].t} is in your DNA.`); } S.books.push(d.dna); grown = [d.dna]; S.q = S.q.filter(k => k !== d.dna); S.save(); return go('genes', { todo: [S.books.length - 1], after: 'play' }); }
-  if (d.read) { S.books.push(d.read); S.off.push(d.read); grown = [d.read]; S.q = S.q.filter(k => k !== d.read); S.save(); return go('genes', { todo: [S.books.length - 1], after: 'play' }); }
+  if (d.startnow) { S.now = Array.isArray(S.now) ? S.now : []; const add = !S.now.includes(d.startnow); S.now = add ? [d.startnow, ...S.now.filter(k => k !== d.startnow)] : S.now.filter(k => k !== d.startnow); if (add) S.q = S.q.filter(k => k !== d.startnow); S.save(); remodel(); if (drawer) render(); else { head(); side(); } toast(add ? `Started reading ${byId[d.startnow].t}.` : `Removed from Currently Reading.`); return; }
+  if (d.qmove) { S.now = (S.now || []).filter(k => k !== d.qmove); if (!S.q.includes(d.qmove)) S.q.push(d.qmove); S.save(); head(); render(); toast(`Moved ${byId[d.qmove].t} back to your queue.`); return; }
+  if (d.act === 'surprise') {
+    const pool = recs(28).filter(b => b.id !== sel && !S.q.includes(b.id) && !(S.now || []).includes(b.id));
+    const gems = pool.filter(b => (b.oln || 0) < 9000);
+    const pickPool = gems.length >= 4 ? gems : pool;
+    const chosen = pickPool.length ? pickPool[Math.floor(Math.random() * Math.min(10, pickPool.length))] : B[Math.floor(Math.random() * B.length)];
+    if (!chosen) return;
+    if (N.has(chosen.id)) { select(chosen.id); toast(`Hidden gem on your strand: ${chosen.t} (${matchPct(chosen)}% DNA match).`); }
+    else { openBook(chosen, S, { after: () => { S.q = S.q.filter(id => byId[id]); remodel(); head(); }, close: () => (step === 'play' || step === 'mix') && render() }); toast(`Surprise DNA gem: ${chosen.t} (${matchPct(chosen)}% match).`); }
+    return;
+  }
+  if (d.q) { S.q = S.q.includes(d.q) ? S.q.filter(k => k !== d.q) : [...S.q, d.q]; if (S.q.includes(d.q)) S.now = (S.now || []).filter(k => k !== d.q); S.save(); remodel(); if (step === 'mix') mixUI(); else if (drawer) render(); else { head(); side(); } if (S.q.includes(d.q)) toast('Added to your queue.'); return; }
+  if (d.dna) { if (S.books.includes(d.dna)) { S.off = S.off.filter(k => k !== d.dna); S.save(); remodel(); render(); return toast(`${byId[d.dna].t} is in your DNA.`); } S.books.push(d.dna); grown = [d.dna]; S.q = S.q.filter(k => k !== d.dna); S.now = (S.now || []).filter(k => k !== d.dna); S.save(); return go('genes', { todo: [S.books.length - 1], after: 'play' }); }
+  if (d.read) { S.books.push(d.read); S.off.push(d.read); grown = [d.read]; S.q = S.q.filter(k => k !== d.read); S.now = (S.now || []).filter(k => k !== d.read); S.save(); return go('genes', { todo: [S.books.length - 1], after: 'play' }); }
   if (d.retag) return go('genes', { todo: [S.books.indexOf(d.retag)], after: 'play' });
   if (d.nope) { S.nope.push(d.nope); S.save(); sel = null; remodel(); if (drawer) render(); else side(); return toast('Gone. The engine grew another in its place.'); }
   if (d.open) return openBook(byId[d.open], S, { after: () => { S.q = S.q.filter(id => byId[id]); remodel(); head(); }, close: () => (step === 'play' || step === 'mix') && render() });
@@ -1256,7 +1407,7 @@ document.addEventListener('click', e => {
   if (d.act === 'n5all') { const add = next5().filter(id => !S.q.includes(id)); S.q.push(...add); S.save(); remodel(); render(); return toast(add.length ? `${add.length} ${add.length === 1 ? 'book' : 'books'} added to your queue.` : 'All five are already in your queue.'); }
   if (d.act === 'n5share') return copy(`My next five reads, picked from my Story DNA: ${list(next5().map(id => byId[id].t))}. Discover your Story DNA at yourstorydna.com`, 'Your five are copied. Paste them anywhere.');
   if (d.act === 'constellation') { drawer = false; sel = null; render(); return; }
-  if (d.act === 'lib' || d.act === 'friends' || d.act === 'me' || d.act === 'next' || d.act === 'all' || d.act === 'vibes' || d.act === 'add') { const k = d.act === 'add' ? 'all' : d.act; if (d.tab) libTab = d.tab; document.querySelectorAll('.lvl').forEach(n => n.remove()); drawer = drawer === k && !d.tab ? false : k; filter = ''; found = null; allQ = ''; allN = 40; vibeN = 18; sel = null; fq = ''; render(); ui.scrollTop = 0; return; }
+  if (d.act === 'lib' || d.act === 'friends' || d.act === 'me' || d.act === 'next' || d.act === 'all' || d.act === 'vibes' || d.act === 'add') { const k = d.act === 'add' ? 'all' : d.act; if (d.tab) libTab = d.tab; else if (k === 'lib' && drawer !== 'lib' && (S.now || []).length && !S.q.length) libTab = 'now'; document.querySelectorAll('.lvl').forEach(n => n.remove()); drawer = drawer === k && !d.tab ? false : k; filter = ''; found = null; allQ = ''; allN = 40; vibeN = 18; sel = null; fq = ''; render(); ui.scrollTop = 0; return; }
   if (d.n5v != null) { n5vibe = d.n5v; n5 = []; n5skip = []; return render(); }
   if (d.vtog) { if (vibeSel.includes(d.vtog)) vibeSel = vibeSel.filter(v => v !== d.vtog); else if (vibeSel.length >= 3) vibeSel = [...vibeSel.slice(1), d.vtog]; else vibeSel = [...vibeSel, d.vtog]; vibeN = 18; return render(); }
   if (d.vcombo) { vibeSel = d.vcombo.split(',').filter(Boolean); vibeN = 18; return render(); }
@@ -1280,7 +1431,7 @@ document.addEventListener('click', e => {
   if (d.act === 'send') { if (!isCloudUser()) { drawer = 'friends'; sel = null; return render(); } if (!myFriends().length) return toast('Add a friend first, from the Friends tab.'); sending = true; return side(); }
   if (d.act === 'sendoff') { sending = false; return side(); }
   if (d.sendto) { const f = frLookup(d.sendto); S.sent.push([sel, d.sendto]); S.save(); sending = false; side(); return toast(`Sent ${byId[sel].t} to ${f ? f.name.split(' ')[0] : d.sendto}.`); }
-  if (d.act === 'reset') { loadShelf({}); S.love = {}; S.v = {}; S.nope = []; S.seen = {}; S.step = ''; S.friends = []; S.sent = []; S.mix = []; S.mixOn = false; focus = null; delete S.user; delete S.hero; live = false; S.save(); N.clear(); return go('land'); }
+  if (d.act === 'reset') { loadShelf({}); S.love = {}; S.v = {}; S.notes = {}; S.nope = []; S.seen = {}; S.step = ''; S.friends = []; S.sent = []; S.mix = []; S.mixOn = false; focus = null; delete S.user; delete S.hero; live = false; S.save(); N.clear(); return go('land'); }
 });
 const hit = e => { const r = wd.getBoundingClientRect(), px = (e.clientX - r.left - view.x) / view.z, py = (e.clientY - r.top - view.y) / view.z, pad = e.pointerType === 'touch' ? 14 : 6; let best = null, bestD = 1e9; nodes.forEach(n => { if (n.x == null || !n.born || !n.r) return; const dx = px - n.x, dy = py - n.y; if (Math.abs(dx) < n.r * 1.15 + pad && Math.abs(dy) < n.r * 1.6 + pad) { const d = Math.hypot(dx, dy); if (d < bestD) { bestD = d; best = n; } } }); return best; };
 // drag to move the tree, wheel or pinch to zoom
@@ -1933,10 +2084,51 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     const el = document.createElement('div'); el.className = 'lo lo-' + kind; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label); el.style.setProperty('--g', glow);
     el.innerHTML = `<div class="lo-bar"><button class="lo-back" hidden>&larr; Back</button><button class="lo-x">Close</button></div><div class="lo-in"></div>`;
     el.addEventListener('click', e => {
-      const t = e.target.closest('[data-lbook],[data-frag],[data-group],[data-start],.lo-x,.lo-back'); if (e.target === el) return close(); if (!t) return;
+      const t = e.target.closest('[data-lbook],[data-sopen],[data-lq],[data-lnow],[data-ldna],[data-llib],[data-lshare],[data-frag],[data-group],[data-start],.lo-x,.lo-back'); if (e.target === el) return close(); if (!t) return;
       if (t.classList.contains('lo-x')) return close();
       if (t.classList.contains('lo-back')) { stack.pop(); const p = stack.pop(); return p ? (p[0] === 'b' ? book(byId[p[1]]) : frag(p[1])) : close(); }
       if (t.dataset.lbook) return book(byId[t.dataset.lbook]);
+      if (t.dataset.sopen) return book(byId[t.dataset.sopen]);
+      if (t.dataset.lq) {
+        const id = t.dataset.lq, add = !S.q.includes(id);
+        S.q = add ? [...S.q, id] : S.q.filter(k => k !== id);
+        if (add) S.now = (S.now || []).filter(k => k !== id);
+        S.save(); remodel(); head();
+        t.textContent = S.q.includes(id) ? 'In your queue' : '+ Add to queue';
+        toast(add ? `Added ${byId[id].t} to your queue.` : 'Removed from queue.');
+        return;
+      }
+      if (t.dataset.lnow) {
+        const id = t.dataset.lnow; S.now = Array.isArray(S.now) ? S.now : [];
+        const add = !S.now.includes(id);
+        S.now = add ? [id, ...S.now.filter(k => k !== id)] : S.now.filter(k => k !== id);
+        if (add) S.q = S.q.filter(k => k !== id);
+        S.save(); remodel(); head();
+        t.classList.toggle('now', add);
+        t.textContent = add ? 'Reading now' : 'Start reading';
+        toast(add ? `Marked ${byId[id].t} as Currently Reading.` : 'Removed from Currently Reading.');
+        return;
+      }
+      if (t.dataset.ldna) {
+        const id = t.dataset.ldna;
+        close();
+        if (!S.books.includes(id)) {
+          S.books.push(id); S.q = S.q.filter(k => k !== id); S.now = (S.now || []).filter(k => k !== id); S.save();
+          if (S.books.length === 1 && !live) return go('genes', { todo: [0], after: 'build' });
+          grown = [id]; return go('genes', { todo: [S.books.length - 1], after: 'play' });
+        }
+        return go('play');
+      }
+      if (t.dataset.llib) {
+        const bk = byId[t.dataset.llib]; close();
+        if (bk && window.Librarian && window.Librarian.ask) window.Librarian.ask(`Should I read ${bk.t} by ${bk.a}? Tell me how its Story DNA fits me, spoiler-free.`, bk.id);
+        return;
+      }
+      if (t.dataset.lshare) {
+        const bk = byId[t.dataset.lshare];
+        if (bk) copy(`https://yourstorydna.com/?book=${encodeURIComponent(bk.id)}`, `Copied link to ${bk.t}.`);
+        return;
+      }
       if (t.dataset.group) { close(); return pick([t.dataset.group], true); }
       if (t.dataset.start) { close(); return go('pick'); }
       if (t.dataset.frag) return frag(t.dataset.frag);
@@ -1959,10 +2151,18 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   function book(b) {
     if (!b) return; const fr = fragsOf(b), main = fr[0], q = (b.says || []).filter(x => x && x.q && x.url);
     const el = shell('book', b.t, main ? col(main) : 'var(--acc)'); stack.push(['b', b.id]); OV.el.querySelector('.lo-back').hidden = stack.length < 2;
-    const meta = [b.y, b.pg ? b.pg + ' pages' : '', b.series ? esc(b.series) + (b.no ? ' ' + b.no : '') : ''].filter(Boolean).join(' · ');
-    el.innerHTML = `<header class="lb-top"><div class="lb-cv"></div><div class="lb-hd"><p class="lo-k">Overview</p><h2>${esc(b.t)}</h2><p class="lb-by">${esc(b.a)}${meta ? `<span>${meta}</span>` : ''}</p>
+    const meta = [GENRES[b.genre] || 'Fiction', b.y, b.pg ? b.pg + ' pages' : '', b.series ? esc(b.series) + (b.no ? ' #' + b.no : '') : ''].filter(Boolean).join(' · ');
+    const inBooks = S.books.includes(b.id), inQ = S.q.includes(b.id), inNow = (S.now || []).includes(b.id), pct = !inBooks && act().length ? matchPct(b) : 0;
+    el.innerHTML = `<header class="lb-top"><div class="lb-cv"></div><div class="lb-hd"><p class="lo-k">Overview${pct ? ` · <span style="color:#5CE1FF">${pct}% DNA Match</span>` : ''}</p><h2>${esc(b.t)}</h2><p class="lb-by">${esc(b.a)}${meta ? `<span>${meta}</span>` : ''}</p>
 <p class="lb-line">${esc(line(b))}</p>
+<div class="d-act" style="margin-top:14px">
+  <button type="button" class="btn pri" data-ldna="${esc(b.id)}">${inBooks ? 'In your Story DNA' : S.books.length ? 'Add to my DNA' : 'I loved this · Start my DNA'}</button>
+  ${!inBooks ? `<button type="button" class="btn" data-lq="${esc(b.id)}">${inQ ? 'In your queue' : '+ Add to queue'}</button><button type="button" class="btn${inNow ? ' now' : ''}" data-lnow="${esc(b.id)}">${inNow ? 'Reading now' : 'Start reading'}</button>` : ''}
+  <button type="button" class="btn sm" data-llib="${esc(b.id)}">Ask Librarian</button>
+  <button type="button" class="btn sm" data-lshare="${esc(b.id)}">Share</button>
+</div>
 <div class="lb-feel">${AXES.map((a, i) => `<div><span>${a[2]}</span><i><b style="left:${(b.ax[i] - 1) * 25}%"></b></i><span>${a[3]}</span></div>`).join('')}</div></div></header>
+${seriesHTML(b, S) ? `<section class="lb-s">${seriesHTML(b, S)}</section>` : ''}
 ${b.about ? `<section class="lb-s"><p class="lo-k">The story</p><p class="lb-about">${esc(b.about)}</p></section>` : ''}
 <section class="lb-s"><p class="lo-k">Why people love it</p><ul class="lb-why">${loves(b).map(([h, p, t]) => `<li${t ? ` style="--g:${col(t)}"` : ''}><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('')}</ul></section>
 ${q.length ? `<section class="lb-s"><p class="lo-k">What readers say <small>their words, linked to the source</small></p><ul class="lb-say">${q.slice(0, 4).map(x => `<li class="${x.k === 'lost' ? 'lost' : ''}"><p>${esc(x.q)}</p><a href="${esc(x.url)}" target="_blank" rel="noopener nofollow">${esc(x.by)} on ${esc(x.src)}${x.k === 'lost' ? ' · not for everyone' : ''}</a></li>`).join('')}</ul></section>` : ''}
@@ -2918,6 +3118,7 @@ window.SDNA = {
     seen: S.seen || {},
     love: S.love || {},
     v: S.v || {},
+    notes: S.notes || {},
     mix: S.mix || [],
     mixOn: !!S.mixOn,
     ...(S.me ? { me: S.me } : {}),
@@ -2940,6 +3141,7 @@ window.SDNA = {
         S.seen = state.seen && typeof state.seen === 'object' ? state.seen : {};
         S.love = state.love && typeof state.love === 'object' ? state.love : {};
         S.v = state.v && typeof state.v === 'object' ? state.v : {};
+        S.notes = state.notes && typeof state.notes === 'object' ? state.notes : {};
         S.mix = Array.isArray(state.mix) ? state.mix.filter(t => TAGS[t]) : [];
         S.mixOn = !!state.mixOn;
         if (state.me) S.me = state.me;
@@ -2954,8 +3156,10 @@ window.SDNA = {
       S.save();
     } finally { _applyingCloud = false; }
     remodel(); head();
-    if (enterPlay && S.books.length && step === 'land') go('play');
-    else if (step !== 'land') render();
+    if (enterPlay && step === 'land') {
+      if (S.books.length) go('play');
+      else go('pick');
+    } else if (step !== 'land') render();
   },
   clearCloudSession: () => {
     _applyingCloud = true;
@@ -2969,7 +3173,7 @@ window.SDNA = {
   vcol: s => vcol(s), hasVibe: (b, v) => hasVibe(b, v), openVibes: vs => { if (Array.isArray(vs) && vs.length) vibeSel = vs; go('play', { drawer: 'vibes' }); },
   pick: id => pick(id), go: (s, o) => go(s, o), remodel: () => remodel(), render: () => render(), head: () => head(), side: () => side(), select: id => select(id),
   cover: (b, t, hi) => cover(b, t, hi), openBook: (b, o) => openBook(b, S, o || {}), toast: m => toast(m), copy: (t, m) => copy(t, m),
-  topGenes: () => topGenes(), weights: () => weights(), avg: () => avg(), recs: n => recs(n), klass: () => klass(), say: () => say(),
+  topGenes: () => topGenes(), weights: () => weights(), avg: () => avg(), recs: n => recs(n), matchPct: b => matchPct(b), klass: () => klass(), say: () => say(),
   tagsOf: b => tagsOf(b), tl: t => tl(t), gcol: (t, l, a) => gcol(t, l, a), ghue: t => ghue(t), list: a => list(a),
   cdModel: () => typeof cdModel === 'function' ? cdModel() : heroModel(), cdArt: (me, st) => typeof cdArt === 'function' ? cdArt(me, st) : '',
 };
