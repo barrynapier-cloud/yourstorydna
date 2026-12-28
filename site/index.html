@@ -1065,7 +1065,7 @@ function onCatalogHydrated() {
     });
   }
   live = S.books.length > 0 && S.step === 'play';
-  document.querySelectorAll('.cont').forEach(b => b.hidden = !live);
+  syncHeroCta();
   if (changed) { remodel(); head(); if (step === 'play') render(); }
   if (step === 'pick') grid();
   else if (drawer === 'all' || drawer === 'vibes' || drawer === 'next') render();
@@ -1113,8 +1113,32 @@ async function research(q) {
     x: { id: typeof k.id === 'string' && /^u-[\w-]{1,80}$/.test(k.id) ? k.id : '', genes: (Array.isArray(k.genes) ? k.genes : []).filter(g => typeof g === 'string').slice(0, 14), desc: String(k.desc || '').slice(0, 600), no: +k.no || 0, unv: k.unv ? 1 : 0,
       sources: (Array.isArray(k.sources) ? k.sources : []).filter(s => s && /^https:\/\//.test(s.url)).slice(0, 8).map(s => ({ title: String(s.title || '').slice(0, 120), url: String(s.url).slice(0, 400) })) } };
 }
+function normSearch(s) {
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function matchLocalBook(rawQ) {
+  const nq = normSearch(rawQ).replace(/\bby\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (nq.length < 2) return null;
+  const exact = B.find(b => normSearch(b.t) === nq);
+  if (exact) return exact;
+  const words = nq.split(' ').filter(Boolean);
+  if (words.length < 2) return null;
+  let best = null, bestSc = 0;
+  for (const b of B) {
+    const nt = normSearch(b.t), na = normSearch(b.a), ns = normSearch(b.series || '');
+    const hay = `${nt} ${na} ${ns} ${b.no || ''}`;
+    if (!words.every(w => hay.includes(w))) continue;
+    const rawTWords = nt.split(' ').filter(Boolean);
+    const sigTWords = rawTWords.filter(w => w.length > 2 || rawTWords.length === 1);
+    if (!sigTWords.length || !sigTWords.every(w => words.some(qw => qw === w || (qw.length >= 4 && w.startsWith(qw))))) continue;
+    const aHit = na.split(' ').filter(w => w.length >= 3).some(w => words.includes(w)) ? 20 : 0;
+    const sc = 40 + aHit + Math.min(9, Math.log10(1 + (b.oln || 0)));
+    if (sc > bestSc) { bestSc = sc; best = b; }
+  }
+  return best;
+}
 async function findBook(q) {
-  q = q.trim(); if (q.length < 2 || finding) return; const browse = drawer === 'all', hit0 = B.find(b => b.t.toLowerCase() === q.toLowerCase()); if (hit0) { if (browse) return; if (!S.books.includes(hit0.id)) pick(hit0.id); filter = ''; return render(); }
+  q = q.trim(); if (q.length < 2 || finding) return; const browse = drawer === 'all', hit0 = matchLocalBook(q); if (hit0) { if (browse) { allQ = filter = hit0.t; const f = $('afind'); if (f) f.value = allQ; allUI(); findUI(); return; } if (!S.books.includes(hit0.id)) pick(hit0.id); filter = ''; found = { b: hit0 }; return render(); }
   finding = q; found = null; findUI();
   try {
     const rs = await research(q); if (rs && rs.err) throw { shown: rs.err };
@@ -1140,7 +1164,7 @@ Reply with JSON only, in this exact shape:
   } catch (e) { found = { err: e && e.shown ? e.shown : e && e.code === 'none' ? 'Typing in a new book needs the live preview link, where the engine can look it up.' : e && e.code === 'not_granted' ? 'The engine needs your OK to look books up. Reload and allow it to use this.' : e && e.code === 'rate_limited' ? 'The engine is busy. Give it a moment and try again.' : 'The engine could not read that one just now. Try again.' }; }
   finding = null; if (browse) { if (drawer === 'all') { if (found.b) { allQ = filter = found.b.t; const f = $('afind'); if (f) f.value = allQ; } allUI(); findUI(); } return; } if (found.b) filter = ''; if (step === 'pick') { const f = $('find'); if (f && found.b) f.value = ''; grid(); findUI(); }
 }
-function findUI() { const el = $('findout'); if (!el) return; const q = filter.trim(), exact = q && B.some(b => b.t.toLowerCase() === q.toLowerCase());
+function findUI() { const el = $('findout'); if (!el) return; const q = filter.trim(), exact = q && !!matchLocalBook(q);
   el.innerHTML = finding ? `<div class="scan"><i></i><p><b>Searching for "${esc(finding)}"</b><span>Finding the book, reading its Story DNA, matching its genes.</span></p></div>`
     : found && found.err ? `<div class="scan err"><p><b>${esc(found.err)}</b></p></div>`
     : found && found.b && (!q || drawer === 'all') ? `<div class="scan ok"><span data-slot="${found.b.id}"></span><p><b>${found.fresh ? 'Found, sequenced and added to the library' : 'Already in the library'}: ${esc(found.b.t)}</b><span>${esc(found.b.a)} · ${esc(tagsOf(found.b).map(t => tl(t)).join(', '))}${found.b.sources && found.b.sources.length ? ` · researched from ${found.b.sources.length} ${found.b.sources.length === 1 ? 'source' : 'sources'}` : ''}</span></p></div>`
@@ -1191,16 +1215,105 @@ function rect() {
   return { x: 0, y: top + 10, w: W - right, h: Math.max(140, H - top - bot - 14) };
 }
 
+function syncHeroCta() {
+  const nNow = (S.now || []).length + (pendingShelf.now || []).length;
+  const qTot = S.q.length + (pendingShelf.q || []).length + nNow;
+  document.querySelectorAll('.cont').forEach(b => {
+    if (live) { b.hidden = false; b.textContent = 'Continue'; b.dataset.act = 'continue'; }
+    else if (qTot > 0) { b.hidden = false; b.textContent = nNow ? `Reading & Queue (${qTot})` : `My Queue (${qTot})`; b.dataset.act = 'openshelf'; }
+    else { b.hidden = true; b.textContent = 'Continue'; b.dataset.act = 'continue'; }
+  });
+}
+function prereqHTML(b) {
+  if (!b || !b.series || !(b.no > 1)) return '';
+  const sb = seriesBooks(b), f1 = sb[0];
+  if (!f1 || f1.id === b.id || S.books.includes(f1.id)) return '';
+  const f1Queued = S.q.includes(f1.id) || (S.now || []).includes(f1.id);
+  return `<div class="prereq"><span>Book #${b.no} of <b>${esc(b.series)}</b> · Start with #1 <button type="button" class="link-h" data-open="${esc(f1.id)}"><b>${esc(f1.t)}</b></button>?</span><div class="prereq-b"><button type="button" class="chip" data-dna="${esc(f1.id)}">I read #1 · Add to DNA</button>${f1Queued ? `<span class="prereq-ok">#1 in queue</span>` : `<button type="button" class="chip" data-qfirst="${esc(f1.id)}">+ Queue #1 first</button>`}</div></div>`;
+}
+function dnaRadarHTML(g, m) {
+  const a = avg();
+  if (!a) return '<div class="empty">Add at least one book to your active Story DNA to generate your 5-Axis Radar and dominant gene profile.</div>';
+  const labels = ['Action', 'Weird', 'Depth', 'Pace', 'Scale'];
+  const cx = 120, cy = 112, R = 64;
+  const pt = (i, r) => {
+    const ang = -Math.PI / 2 + i * 2 * Math.PI / 5;
+    return [(cx + Math.cos(ang) * r).toFixed(1), (cy + Math.sin(ang) * r).toFixed(1)];
+  };
+  const rings = [0.33, 0.66, 1].map(f => `<polygon points="${[0, 1, 2, 3, 4].map(i => pt(i, R * f).join(',')).join(' ')}" fill="none" stroke="rgba(175,194,255,${f === 1 ? 0.28 : 0.13})" stroke-width="1"/>`).join('');
+  const spokes = [0, 1, 2, 3, 4].map(i => { const [x, y] = pt(i, R); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(175,194,255,0.14)" stroke-width="1"/>`; }).join('');
+  const valPts = [0, 1, 2, 3, 4].map(i => pt(i, R * clamp(a[i] / 5, 0.18, 1)));
+  const dots = valPts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6" fill="#5CE1FF" stroke="#050817" stroke-width="1.4"/>`).join('');
+  const lblPos = [[120, 25, 'middle'], [194, 92, 'start'], [166, 188, 'start'], [74, 188, 'end'], [46, 92, 'end']];
+  const lblSvg = lblPos.map(([lx, ly, anc], i) => `<text x="${lx}" y="${ly}" text-anchor="${anc}" fill="#DCE5FF" font-size="11.5" font-weight="800" font-family="Manrope,system-ui,sans-serif">${labels[i]} <tspan fill="#5CE1FF">${a[i].toFixed(1)}</tspan></text>`).join('');
+  const totPages = S.books.reduce((s, id) => s + ((byId[id] && byId[id].pg) || 340), 0);
+  const genresHit = [...new Set(S.books.map(id => byId[id] && byId[id].genre).filter(Boolean))];
+  const lovedCnt = Object.keys(S.love || {}).filter(k => S.love[k]).length;
+  return `<div class="dna-dash">
+    <div class="dna-rad" aria-label="5-Axis Story DNA Radar">
+      <svg viewBox="0 0 240 212" role="img" aria-label="Story DNA 5-axis radar: ${labels.map((l, i) => `${l} ${a[i].toFixed(1)}`).join(', ')}">
+        <defs><linearGradient id="dnaPolyG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5CE1FF" stop-opacity="0.34"/><stop offset="100%" stop-color="#FF4FD8" stop-opacity="0.26"/></linearGradient></defs>
+        ${rings}${spokes}
+        <polygon points="${valPts.map(p => p.join(',')).join(' ')}" fill="url(#dnaPolyG)" stroke="#5CE1FF" stroke-width="2" stroke-linejoin="round"/>
+        ${dots}${lblSvg}
+      </svg>
+    </div>
+    <div class="dna-tele">
+      <div class="dna-kpis">
+        <div><b>${S.books.length}</b><span>${S.books.length === 1 ? 'Book' : 'Books'} Read</span></div>
+        <div><b>~${totPages.toLocaleString()}</b><span>Pages Absorbed</span></div>
+        <div><b>${genresHit.length} / ${GENRE_ON.length}</b><span>Genres Explored</span></div>
+        <div><b>${lovedCnt}</b><span>Loved Genes</span></div>
+      </div>
+      ${g.length ? `<p class="dna-hint">Dominant Story Genes · tap any gene to remix books carrying it</p><ol class="str">${g.slice(0, 7).map(e => `<li data-gjump="${esc(e[0])}" role="button" tabindex="0" title="Explore books carrying ${esc(tl(e[0]))}" style="--g:${gcol(e[0])};--w:${Math.round(e[1] / m * 100)}%"><span>${tl(e[0])}</span><i></i><em>${word(e[1], m)} &rarr;</em></li>`).join('')}</ol>` : ''}
+    </div>
+  </div>`;
+}
+function csvCell(val) {
+  let s = String(val == null ? '' : val).replace(/\r?\n/g, ' ').trim();
+  if (/^[=+\-@\t]/.test(s)) s = "'" + s;
+  return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function exportShelfCsv() {
+  const rows = [['Title', 'Author', 'Shelf', 'In_Active_DNA', 'Series', 'Series_Number', 'Genre', 'Year', 'Pages', 'Loved_Genes', 'Verdicts', 'Reading_Note']];
+  const push = (id, shelfName) => {
+    const b = byId[id]; if (!b) return;
+    const inDna = shelfName === 'read' && !S.off.includes(id) ? 'yes' : 'no';
+    const loved = tagsOf(b).filter(t => S.love[id + '|' + t]).map(t => tl(t)).join('; ');
+    const verds = (S.v[id] || []).map(k => (VERD.find(v => v[0] === k) || [0, k])[1]).join('; ');
+    const note = (S.notes && S.notes[id]) || '';
+    rows.push([b.t, b.a, shelfName, inDna, b.series || '', b.no || '', GENRES[b.genre] || b.genre || '', b.y || '', b.pg || '', loved, verds, note]);
+  };
+  (S.now || []).forEach(id => push(id, 'currently-reading'));
+  (S.q || []).forEach(id => push(id, 'to-read'));
+  (S.books || []).forEach(id => push(id, 'read'));
+  if (rows.length <= 1) { toast('Your shelf and queue are empty. Add books first to export CSV.'); return false; }
+  const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `story-dna-shelf-${isCloudUser() ? S.user.handle : 'reader'}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  toast(`Exported ${rows.length - 1} ${rows.length - 1 === 1 ? 'book' : 'books'} to CSV.`);
+  return true;
+}
+
 // --- screens ---
 function go(s, o = {}) {
   document.querySelectorAll('.lvl').forEach(n => n.remove());
   step = s; if (o.todo) { todo = o.todo; gi = 0; } if (o.gi != null) gi = o.gi; if (o.after) after = o.after; filter = ''; found = null; drawer = o.drawer || false; sel = null; sending = false;
-  if (s === 'play') { S.step = 'play'; live = true; S.save(); setTimeout(heroCheck, 1400); }
+  if (s === 'play' && S.books.length) { S.step = 'play'; live = true; S.save(); setTimeout(heroCheck, 1400); }
+  syncHeroCta();
   if (s === 'build') { boot0 = 0; bootN = -1; focus = null; } view.x = view.y = 0; view.z = 1;
   remodel(); render(); ui.scrollTop = 0; fx.K[0] = s === 'build' ? 1.4 : .35;
 }
 const MARK = `<div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2c0 6 12 6 12 12s-12 2-12 8M18 2c0 6-12 6-12 12s12 2 12 8" stroke="var(--acc)"/><path d="M8 6h8M8 18h8"/></svg><span>THE LIBRARY</span></div>`;
 function head() {
+  syncHeroCta();
   const l2a = $('l2auth');
   if (l2a) { l2a.textContent = isCloudUser() ? `@${S.user.handle} · Synced` : 'Sign in'; l2a.dataset.act = isCloudUser() ? 'account' : 'google'; }
   const pips = [['pick', V.pip[0]], ['genes', V.pip[1]], ['build', V.pip[2]]], idx = pips.findIndex(p => p[0] === step);
@@ -1230,15 +1343,15 @@ function render() {
     const row = (b, body, btn) => `<div class="frec"><span data-slot="${b.id}" data-open="${b.id}"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)}${b.y ? ' · ' + b.y : ''}</em>${body}<div class="fbtn">${btn}</div></div></div>`;
     h = `<p class="kick">My books</p><h1>${tab === 'now' ? 'Currently reading: what is on your nightstand.' : tab === 'queue' ? 'Your queue: what you want to read next.' : tab === 'read' ? 'Read: every book you have finished.' : 'Your DNA: the books that shape what the engine finds.'}</h1>
 <div class="tabs" role="tablist">${[['now', 'Reading', nowList.length], ['queue', 'Queue', S.q.length], ['read', 'Read', S.books.length], ['dna', 'In my DNA', dna.length]].map(t => `<button class="chip${tab === t[0] ? ' on' : ''}" role="tab" aria-selected="${tab === t[0]}" data-lib="${t[0]}">${t[1]}<em>${t[2]}</em></button>`).join('')}</div>
-${tab === 'now' ? `<p class="lede sm">Track the books you are reading right now. Open any book to jot a reading note, and hit Finished when you turn the last page to absorb its Story DNA and level up your card.</p>${nowList.length ? `<div class="frecs">${nowList.map(id => byId[id]).filter(Boolean).map(b => { const gm = mine(b).slice(0, 3), nt = S.notes && S.notes[b.id]; return row(b, `${gm.length ? `<p class="dots">${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}${nt ? `<p style="color:#9FF5CE;font-style:italic">"${esc(nt)}"</p>` : `<p>${esc(why(b))}</p>`}`, `<button class="go sm" data-dna="${b.id}">Finished · Sequence DNA</button><button class="glass" data-open="${b.id}">${nt ? 'Edit note' : 'Add note'}</button><button class="glass" data-qmove="${b.id}">Move to queue</button>`); }).join('')}</div>` : '<div class="empty">Nothing marked Currently Reading yet. Start a book from your Queue or open any book and tap Start reading.</div>'}`
-    : tab === 'queue' ? `<p class="lede sm">Books you have not read yet. Start reading one anytime, or absorb it straight into your DNA when finished.</p>${S.q.length ? `<div class="frecs">${S.q.map(id => byId[id]).filter(Boolean).map(b => { const gm = mine(b).slice(0, 3), f = S.user ? lovedBy(b.id) : [], pct = act().length ? matchPct(b) : 0; return row(b, `${gm.length || pct ? `<p class="dots">${pct ? `<span style="--g:#5CE1FF">${pct}% match</span>` : ''}${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}<p>${f.length ? 'Loved by ' + esc(f[0].name.split(' ')[0]) + '. ' : ''}${esc(why(b))}</p>`, `<button class="go sm" data-startnow="${b.id}">Start reading</button><button class="glass dna" data-dna="${b.id}">Add to my DNA</button><button class="glass" data-q="${b.id}">Remove</button>`); }).join('')}</div>` : '<div class="empty">Your queue is empty. Pick your next five, try Blind Date, or browse all books and add what looks good.</div>'}`
+${tab === 'now' ? `<p class="lede sm">Track the books you are reading right now. Open any book to jot a reading note, and hit Finished when you turn the last page to absorb its Story DNA and level up your card.</p>${nowList.length ? `<div class="frecs">${nowList.map(id => byId[id]).filter(Boolean).map(b => { const gm = mine(b).slice(0, 3), nt = S.notes && S.notes[b.id]; return row(b, `${gm.length ? `<p class="dots">${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}${nt ? `<p style="color:#9FF5CE;font-style:italic">"${esc(nt)}"</p>` : `<p>${esc(why(b))}</p>`}${prereqHTML(b)}`, `<button class="go sm" data-dna="${b.id}">Finished · Sequence DNA</button><button class="glass" data-open="${b.id}">${nt ? 'Edit note' : 'Add note'}</button><button class="glass" data-qmove="${b.id}">Move to queue</button>`); }).join('')}</div>` : '<div class="empty">Nothing marked Currently Reading yet. Start a book from your Queue or open any book and tap Start reading.</div>'}`
+    : tab === 'queue' ? `<p class="lede sm">Books you have not read yet. Start reading one anytime, or absorb it straight into your DNA when finished.</p>${S.q.length ? `<div class="frecs">${S.q.map(id => byId[id]).filter(Boolean).map(b => { const gm = mine(b).slice(0, 3), f = S.user ? lovedBy(b.id) : [], pct = act().length ? matchPct(b) : 0; return row(b, `${gm.length || pct ? `<p class="dots">${pct ? `<span style="--g:#5CE1FF">${pct}% match</span>` : ''}${gm.map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : ''}<p>${f.length ? 'Loved by ' + esc(f[0].name.split(' ')[0]) + '. ' : ''}${esc(why(b))}</p>${prereqHTML(b)}`, `<button class="go sm" data-startnow="${b.id}">Start reading</button><button class="glass dna" data-dna="${b.id}">Add to my DNA</button><button class="glass" data-q="${b.id}">Remove</button>`); }).join('')}</div>` : '<div class="empty">Your queue is empty. Pick your next five, try Blind Date, or browse all books and add what looks good.</div>'}`
     : tab === 'read' ? `<p class="lede sm">Every book here builds your character. Only the ones in your DNA steer your matches.</p><div class="frecs">${S.books.map(id => byId[id]).filter(Boolean).map(b => { const on = !S.off.includes(b.id), lv = tagsOf(b).filter(t => S.love[b.id + '|' + t]), nt = S.notes && S.notes[b.id]; return row(b, `<p class="stat ${on ? 'in' : ''}">${on ? 'In your DNA' : 'Read, not in your DNA'}</p>${lv.length ? `<p class="dots">${lv.slice(0, 4).map(t => `<span style="--g:${gcol(t)}">${tl(t)}</span>`).join('')}</p>` : '<p>You have not said what you loved here yet.</p>'}${nt ? `<p style="color:#DCE5FF;font-style:italic">"${esc(nt)}"</p>` : ''}`, `<button class="${on ? 'glass' : 'go sm'}" data-tree="${b.id}" aria-pressed="${on}">${on ? 'Take out of my DNA' : 'Add to my DNA'}</button><button class="glass" data-retag="${b.id}">Change what I loved</button><button class="glass" data-open="${b.id}">${nt ? 'Edit note' : 'Add note'}</button>`); }).join('')}</div>`
-    : `<p class="say">${say()}</p><p class="cls">Reader class <b>${klass()}</b></p><ol class="str">${g.slice(0, 7).map(e => `<li style="--g:${gcol(e[0])};--w:${Math.round(e[1] / m * 100)}%"><span>${tl(e[0])}</span><i></i><em>${word(e[1], m)}</em></li>`).join('')}</ol>
+    : `<p class="say">${say()}</p><p class="cls">Reader class <b>${klass()}</b></p>${dnaRadarHTML(g, m)}
 <h3>Your strands</h3><div class="famrow">${fams.map(f => `<span style="--g:${V.fam[f.i % V.fam.length]}"><b>${esc(f.name)}</b>${f.n} ${f.n === 1 ? 'book' : 'books'}, from ${esc(byId[f.seed].t)}</span>`).join('')}</div>
 <h3>Books in your DNA <small>each one starts a strand</small></h3><div class="shelf mine">${dna.map(id => { const b = byId[id], n = tagsOf(b).filter(t => S.love[id + '|' + t]).length; return `<div class="in"><span data-slot="${id}" data-open="${id}"></span><small><b>${esc(b.t)}</b>${n} ${n === 1 ? 'gene' : 'genes'} loved</small><button class="tog" data-tree="${id}" aria-pressed="true">Take out of my DNA</button></div>`; }).join('')}</div>${S.books.length > dna.length ? `<p class="note">${S.books.length - dna.length} more ${S.books.length - dna.length === 1 ? 'book is' : 'books are'} read but not in your DNA. Add them from the Read tab.</p>` : ''}`}
-${isCloudUser() ? `<div class="save synced"><p><b>Cloud synced as @${esc(S.user.handle)}</b>Your Story DNA backs up automatically across devices. Public passport: <u>yourstorydna.com/u/${esc(S.user.handle)}</u></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="glass" data-passport="${esc(S.user.handle)}">My Passport</button><button class="glass" data-act="account">Account &amp; @handle</button></div></div>` : `<div class="save"><p><b>Keep this library across every device.</b>Sign in with Google to back up your Story DNA, claim your @handle passport, and trade books with friends.</p><button class="glass" data-act="google">Continue with Google</button></div>`}
+${isCloudUser() ? `<div class="save synced"><p><b>Cloud synced as @${esc(S.user.handle)}</b>Your Story DNA backs up automatically across devices. Public passport: <u>yourstorydna.com/u/${esc(S.user.handle)}</u></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="glass" data-passport="${esc(S.user.handle)}">My Passport</button><button class="glass" data-act="account">Account &amp; @handle</button><button class="glass" data-act="exportcsv">Export CSV</button></div></div>` : `<div class="save"><p><b>Keep this library across every device.</b>Sign in with Google to back up your Story DNA, claim your @handle passport, and trade books with friends.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="glass" data-act="google">Continue with Google</button><button class="glass" data-act="exportcsv">Export CSV</button></div></div>`}
 <p class="note over">Want a clean slate? <button class="no" data-act="reset">Start over</button></p>
-<div class="foot n5f"><button class="go" data-act="lib">Back to my genome</button><button class="glass" data-act="next">Pick my next 5</button><button class="glass" data-act="all">All books</button><button class="glass" data-act="sharedna">Share<span class="lg"> my Story DNA</span></button></div>`; }
+<div class="foot n5f">${S.books.length ? '<button class="go" data-act="lib">Back to my genome</button>' : '<button class="go" data-go="pick">Pick books I loved</button><button class="glass" data-act="quit">Home</button>'}<button class="glass" data-act="next">Pick my next 5</button><button class="glass" data-act="all">All books</button><button class="glass" data-act="sharedna">Share<span class="lg"> my Story DNA</span></button></div>`; }
   else if (step === 'play' && drawer === 'all') { cls = 'big';
     h = `<p class="kick">The library</p><h1>${B.length.toLocaleString()} books sequenced across every genre.</h1><p class="lede">Search by title, author, series or gene, or filter by genre. If a book is not here yet, press Enter and the engine researches its Story DNA live.</p>
 <div class="findrow"><input class="find" id="afind" placeholder="Search or request any book" aria-label="Search every book" autocomplete="off" value="${esc(allQ)}"><div class="sorts">${[['match', 'Best for you'], ['az', 'A to Z'], ['new', 'Newest']].map(o => `<button class="chip${allSort === o[0] ? ' on' : ''}" data-sort="${o[0]}">${o[1]}</button>`).join('')}</div></div>
@@ -1334,7 +1447,7 @@ function allUI() { const el = $('alist'); if (!el) return; const q = allQ.trim()
   slots(el); }
 function grid() {
   const q = filter.trim().toLowerCase(), g = $('grid'); g.innerHTML = '';
-  const listB = B.filter(b => { if (pickGenre && b.genre !== pickGenre) return false; const hay = (b.t + ' ' + b.a).toLowerCase(); return !q || q.split(/\s+/).every(w => hay.includes(w)); }).sort((a, b) => S.books.includes(b.id) - S.books.includes(a.id) || (b.custom || 0) - (a.custom || 0) || (b.oln || 0) - (a.oln || 0));
+  const listB = B.filter(b => { if (pickGenre && b.genre !== pickGenre) return false; const hay = (b.t + ' ' + b.a + ' ' + (b.series || '') + ' ' + (b.no || '')).toLowerCase(); return !q || q.split(/\s+/).every(w => hay.includes(w)); }).sort((a, b) => S.books.includes(b.id) - S.books.includes(a.id) || (b.custom || 0) - (a.custom || 0) || (b.oln || 0) - (a.oln || 0));
   listB.slice(0, q ? 240 : 180).forEach(b => { const c = cover(b, 'button'); c.dataset.pick = b.id; c.setAttribute('aria-pressed', S.books.includes(b.id)); c.setAttribute('aria-label', `${b.t} by ${b.a}`); g.append(c); });
   if (!g.children.length) g.innerHTML = `<div class="empty" style="grid-column:1/-1">Not on the shelf yet. Press Enter, or the button above, and the engine will go find it.</div>`;
   tray();
@@ -1365,6 +1478,8 @@ function select(id) { if (id) document.querySelectorAll('.lvl').forEach(n => n.r
 function signIn() { S.user = { name: 'You' }; if (!S.friends.length) S.friends = FR.slice().sort((a, b) => affinity(b) - affinity(a)).slice(0, 3).map(f => f.id); S.save(); remodel(); toast('Signed in. Three readers close to your DNA are already here.'); }
 function copy(t, ok) { try { navigator.clipboard.writeText(t).then(() => toast(ok), () => toast(t)); } catch (e) { toast(t); } }
 document.addEventListener('click', e => {
+  const gj = e.target.closest('[data-gjump]');
+  if (gj && TAGS[gj.dataset.gjump]) { S.mix = [gj.dataset.gjump]; S.save(); return go('mix'); }
   const t = e.target.closest('button,[data-open]'); if (!t || t.closest('.ob')) return; const d = t.dataset;
   if (d.go === 'pick') return go('pick');
   if (d.go === 'play') return go('play');
@@ -1373,6 +1488,9 @@ document.addEventListener('click', e => {
   if (d.act === 'mixclear') { S.mix = []; S.save(); if (S.mixOn) remodel(); return render(); }
   if (d.act === 'mixon') { S.mixOn = !S.mixOn; S.save(); remodel(); render(); return toast(S.mixOn ? 'Your genome now leans toward this mix.' : 'Your genome is back to your books only.'); }
   if (d.act === 'continue') return go('play');
+  if (d.act === 'openshelf') { libTab = (S.now || []).length ? 'now' : 'queue'; return go('play', { drawer: 'lib' }); }
+  if (d.act === 'exportcsv') { exportShelfCsv(); return; }
+  if (d.qfirst && byId[d.qfirst]) { S.q = [d.qfirst, ...S.q.filter(k => k !== d.qfirst)]; S.save(); remodel(); head(); render(); return toast(`Queued #1 ${byId[d.qfirst].t} at the top of your queue.`); }
   if (d.act === 'quit') grown = [];
   if (d.act === 'quit') return live && S.books.length ? go('play') : go('land');
   if (d.pick) return pick(d.pick);
@@ -1448,7 +1566,12 @@ wd.addEventListener('pointerleave', () => { hover = null; });
 wd.addEventListener('wheel', e => { if (step !== 'play') return; e.preventDefault(); const r = wd.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 wd.addEventListener('click', e => { if (step !== 'play') return; if (moved) { moved = false; return; } const n = hit(e); select(n ? n.id : ''); });
 addEventListener('pointermove', e => { fx.M = [e.clientX / innerWidth, 1 - e.clientY / innerHeight]; });
-addEventListener('keydown', e => { if (step === 'land' && e.key === 'Enter' && !e.target.closest('button')) go('pick'); if (e.key === 'Escape' && step === 'play' && !OB) { if (sel) select(''); else if (drawer) { drawer = false; render(); } } });
+addEventListener('keydown', e => {
+  const gj = (e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest && e.target.closest('[data-gjump]');
+  if (gj && TAGS[gj.dataset.gjump]) { e.preventDefault(); S.mix = [gj.dataset.gjump]; S.save(); return go('mix'); }
+  if (step === 'land' && e.key === 'Enter' && !e.target.closest('button')) go('pick');
+  if (e.key === 'Escape' && step === 'play' && !OB) { if (sel) select(''); else if (drawer) { drawer = false; render(); } }
+});
 function tick(now) {
   requestAnimationFrame(tick);
   if (document.hidden || step === 'land' || document.body.classList.contains('intro-on') || document.body.classList.contains('ik-on')) { last = now; return; }
@@ -1460,7 +1583,7 @@ function tick(now) {
   last = now; fx.K[0] *= .94; fx.draw(now);
 }
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { const h = hud.offsetHeight; if (h > 20) document.documentElement.style.setProperty('--hud-h', h + 'px'); }).observe(hud);
-document.querySelectorAll('.cont').forEach(b => b.hidden = !live);
+syncHeroCta();
 remodel(); render(); requestAnimationFrame(tick);
 
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -1671,8 +1794,8 @@ const STILLS = {};
   function search(v) {
     const n = norm(v); if (n.length < 2) { res = []; if (document.activeElement !== q) { out.hidden = true; out.innerHTML = ''; return; }
       out.innerHTML = `<h4>Start from a story gene</h4>${top.map(g => `<button class="l2-r" data-gene="${g.tag}"><i class="dot" style="background:${gcol(g.tag)}"></i><span><b>${esc(g.name)}</b><em>${esc(g.desc)}</em></span><u>${g.n} books</u></button>`).join('')}`; out.hidden = false; return; }
-    const words = n.split(' '), hasB = g => Math.max(g.n, g.nb);
-    const bk = B.map(b => { const t = norm(b.t), a = norm(b.a), s = norm(b.series || ''); return [t.startsWith(n) ? 3 : t.includes(n) ? 2 : a.includes(n) || (s && s.includes(n)) ? 1 : 0, b]; }).filter(e => e[0]).sort((x, y) => y[0] - x[0] || (y[1].oln || 0) - (x[1].oln || 0)).slice(0, 4).map(e => e[1]);
+    const words = n.split(' ').filter(Boolean), hasB = g => Math.max(g.n, g.nb);
+    const bk = B.map(b => { const t = norm(b.t), a = norm(b.a), s = norm(b.series || ''), hay = `${t} ${a} ${s} ${b.no || ''}`; const sc = t === n ? 6 : t.startsWith(n) ? 5 : t.includes(n) ? 4 : words.every(w => t.includes(w)) ? 3 : words.every(w => hay.includes(w)) ? 2 : (a.includes(n) || (s && s.includes(n))) ? 1 : 0; return [sc, b]; }).filter(e => e[0]).sort((x, y) => y[0] - x[0] || (y[1].oln || 0) - (x[1].oln || 0)).slice(0, 6).map(e => e[1]);
     const gn = G.map(g => { const nm = norm(g.name), ds = norm(g.desc), gr = norm(g.grp); const sc = nm === n ? 6 : nm.startsWith(n) ? 5 : nm.includes(n) ? 4 : words.every(w => (nm + ' ' + ds).includes(w)) ? 2 : gr.includes(n) ? 1 : 0; return [sc, g]; }).filter(e => e[0]).sort((x, y) => (hasB(y[1]) > 0) - (hasB(x[1]) > 0) || y[0] - x[0] || hasB(y[1]) - hasB(x[1])).slice(0, 6).map(e => e[1]);
     res = [...bk.map(b => ({ open: b.id })), ...gn.filter(hasB).map(g => g.n ? { gene: g.tag } : { slug: g.slug })];
     let h = '';
@@ -3104,6 +3227,33 @@ button,a,[role=button],summary{touch-action:manipulation;-webkit-tap-highlight-c
   .l2-hero{padding-bottom:156px}
   #land.v3 .start,.l2-ghost{height:50px}
 }
+.prereq{margin:10px 0 8px;padding:10px 12px;border-radius:12px;background:linear-gradient(120deg,#FFC85716,#5CE1FF0f);border:1px solid #FFC85755;display:grid;gap:8px;font:600 13px/1.4 Manrope,sans-serif;color:#EEF3FF}
+.prereq b{display:inline!important;font:800 13px/1.4 Manrope,sans-serif!important;color:#FFD98A}
+.prereq .link-h{display:inline;font:800 13px/1.4 Manrope,sans-serif}
+.prereq-b{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.prereq .chip{height:32px;padding:0 11px;font-size:12px;border-color:#FFC85766;background:#070A1Ccc}
+.prereq .chip:hover{border-color:#FFC857;color:#fff}
+.prereq-ok{font:700 11.5px/1 Manrope,sans-serif;color:#7CE6B8;padding:4px 9px;border-radius:999px;background:#7CE6B81a;border:1px solid #7CE6B855}
+.dna-dash{display:grid;grid-template-columns:236px minmax(0,1fr);gap:22px;align-items:center;margin-top:18px;padding:16px 18px;border-radius:18px;background:radial-gradient(120% 95% at 15% 10%,#12254d77,#050816cc 72%);border:1px solid #5CE1FF38}
+.dna-rad{width:100%;max-width:236px;margin:0 auto}
+.dna-rad svg{width:100%;height:auto;display:block;overflow:visible}
+.dna-tele{min-width:0}
+.dna-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.dna-kpis>div{padding:10px 11px;border-radius:12px;background:#ffffff08;border:1px solid #ffffff17}
+.dna-kpis b{display:block;font:800 clamp(15px,1.6vw,20px)/1.15 Unbounded,sans-serif;color:#5CE1FF}
+.dna-kpis span{display:block;font:700 11.5px/1.25 Manrope,sans-serif;color:#AEB9DA;margin-top:2px}
+.dna-hint{margin:0 0 8px;font:800 11px/1.2 Manrope,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#AEB9DA}
+.dna-tele .str{margin-top:0;max-width:none}
+.str li[data-gjump]{cursor:pointer;padding:5px 8px;margin-inline:-8px;border-radius:9px;transition:background .16s}
+.str li[data-gjump]:hover{background:#ffffff12}
+.str li[data-gjump]:hover em{color:#5CE1FF}
+@media (max-width:780px){
+  .dna-dash{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px}
+  .dna-rad{max-width:228px}
+  .dna-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .str li{grid-template-columns:minmax(0,1fr) 74px 78px;gap:8px;font-size:13.5px}
+  .str em{font-size:12.5px;text-align:right}
+}
 </style>`);
 
 window.SDNA = {
@@ -3152,7 +3302,7 @@ window.SDNA = {
       if (Array.isArray(inbox)) cloudInbox = inbox;
       live = S.books.length > 0 && S.step === 'play';
       if (live || S.user) { const sk = $('iskip'); if (sk) sk.click(); try { localStorage.setItem(INTRO.key, '1'); } catch (e) {} }
-      document.querySelectorAll('.cont').forEach(b => b.hidden = !live);
+      syncHeroCta();
       S.save();
     } finally { _applyingCloud = false; }
     remodel(); head();
@@ -3172,7 +3322,7 @@ window.SDNA = {
   cancelSend: () => { sending = false; side(); },
   vcol: s => vcol(s), hasVibe: (b, v) => hasVibe(b, v), openVibes: vs => { if (Array.isArray(vs) && vs.length) vibeSel = vs; go('play', { drawer: 'vibes' }); },
   pick: id => pick(id), go: (s, o) => go(s, o), remodel: () => remodel(), render: () => render(), head: () => head(), side: () => side(), select: id => select(id),
-  cover: (b, t, hi) => cover(b, t, hi), openBook: (b, o) => openBook(b, S, o || {}), toast: m => toast(m), copy: (t, m) => copy(t, m),
+  cover: (b, t, hi) => cover(b, t, hi), openBook: (b, o) => openBook(b, S, o || {}), toast: m => toast(m), copy: (t, m) => copy(t, m), exportShelfCsv: () => exportShelfCsv(),
   topGenes: () => topGenes(), weights: () => weights(), avg: () => avg(), recs: n => recs(n), matchPct: b => matchPct(b), klass: () => klass(), say: () => say(),
   tagsOf: b => tagsOf(b), tl: t => tl(t), gcol: (t, l, a) => gcol(t, l, a), ghue: t => ghue(t), list: a => list(a),
   cdModel: () => typeof cdModel === 'function' ? cdModel() : heroModel(), cdArt: (me, st) => typeof cdArt === 'function' ? cdArt(me, st) : '',

@@ -23,12 +23,14 @@ new vm.Script(observatory, { filename: 'observatory.js' });
 new vm.Script(sw, { filename: 'sw.js' });
 const authJs = fs.readFileSync(path.join(root, 'api/auth.js'), 'utf8');
 const ogJs = fs.readFileSync(path.join(root, 'api/og.js'), 'utf8');
+const chatJs = fs.readFileSync(path.join(root, 'api/chat.js'), 'utf8');
 const serverJs = fs.readFileSync(path.join(root, 'api/server.js'), 'utf8');
 const sqlMigration = fs.readFileSync(path.join(root, 'deploy/001_readers.sql'), 'utf8');
 assert.equal((observatory.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in site/observatory.js');
 assert.equal((librarian.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in site/librarian.js');
 assert.equal((authJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in api/auth.js');
 assert.equal((ogJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in api/og.js');
+assert.equal((chatJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in api/chat.js');
 assert.equal((serverJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in api/server.js');
 assert.equal((sqlMigration.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in deploy/001_readers.sql');
 assert.equal(manifest.display, 'standalone', 'Expected standalone PWA manifest');
@@ -97,6 +99,26 @@ assert.ok(ppPng.length > 20000 && ppPng[0] === 0x89 && ppPng[1] === 0x50, 'Inval
 const ppMetaHtml = injectShareMeta(html, new URLSearchParams('u=barry'), 'https://yourstorydna.com', samplePassport);
 assert.ok(ppMetaHtml.includes('Barry Napier (@barry) · Story DNA Passport'), 'Missing Passport OG title in /u/barry HTML');
 assert.ok(ppMetaHtml.includes('https://yourstorydna.com/api/og?u=barry'), 'Missing Passport og:image URL');
+
+// 1c. Unit-verify instant Title+Author catalog matcher, calibrated Story DNA Resonance %, and recommend_for_genome tool
+const { findCatalogMatch, _runTool } = await import(path.join(root, 'api/chat.js'));
+const shroudHit = findCatalogMatch('Shroud Adrian Tchaikovsky');
+assert.ok(shroudHit && shroudHit.id === 'shroud', `Expected instant catalog hit for "Shroud Adrian Tchaikovsky", got ${shroudHit?.id}`);
+const phmHit = findCatalogMatch('Project Hail Mary by Andy Weir');
+assert.ok(phmHit && phmHit.id === 'project-hail-mary', `Expected instant catalog hit for "Project Hail Mary by Andy Weir", got ${phmHit?.id}`);
+const simOut = _runTool('similar_books', { book: 'hyperion', limit: 4 }, new Set());
+assert.ok(Array.isArray(simOut.results) && simOut.results.length === 4, 'Expected 4 similar books for hyperion');
+assert.ok(parseInt(simOut.results[0].dna_resonance, 10) >= 65, `Expected calibrated dna_resonance >= 65% for top Hyperion kin, got ${simOut.results[0].dna_resonance}`);
+const genRecOut = _runTool('recommend_for_genome', { limit: 4 }, new Set(), {
+  readSet: new Set(['hyperion', 'blindsight']),
+  queueSet: new Set(['shroud']),
+  nowSet: new Set(['children-of-time']),
+  nopeSet: new Set(['dune']),
+});
+assert.ok(Array.isArray(genRecOut.results) && genRecOut.results.length === 4, 'Expected 4 genome recommendations');
+for (const r of genRecOut.results) {
+  assert.ok(!['hyperion', 'blindsight', 'shroud', 'children-of-time', 'dune'].includes(r.id), `recommend_for_genome leaked excluded book ${r.id}`);
+}
 
 // 2. Spin up api/server.js on ephemeral port and verify security hardening
 const TEST_PORT = 18941;

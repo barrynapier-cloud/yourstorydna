@@ -966,9 +966,10 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
           <button type="button" class="obv-pri" id="auSave">Save Profile</button>
           <button type="button" class="obv-chip" id="auViewPp">View My Passport</button>
           <button type="button" class="obv-chip" id="auCopyPp">Copy Passport Link</button>
+          <button type="button" class="obv-chip" id="auExportCsv">Export Shelf (.csv)</button>
         </div>
         <div style="border-top:1px solid #ffffff17;padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-          <span style="font-size:12.5px;color:#AEB9DA">${app.S.books.length} books &amp; ${app.S.q.length} queued synced to cloud</span>
+          <span style="font-size:12.5px;color:#AEB9DA">${app.S.books.length} books &amp; ${app.S.q.length + (app.S.now || []).length} queued/reading synced</span>
           <button type="button" class="obv-chip" id="auLogout" style="color:#FF9AB8;border-color:#FF86B844">Sign out</button>
         </div>
       </div>`;
@@ -995,6 +996,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       };
       body.querySelector('#auViewPp').onclick = () => { close(); openPassportModal(app.S.user.handle); };
       body.querySelector('#auCopyPp').onclick = () => app.copy(`https://yourstorydna.com/u/${encodeURIComponent(app.S.user.handle)}`, `Passport link copied (yourstorydna.com/u/${app.S.user.handle}).`);
+      body.querySelector('#auExportCsv').onclick = () => { if (app.exportShelfCsv) app.exportShelfCsv(); };
       body.querySelector('#auLogout').onclick = async () => {
         await pushCloudStateNow(app, false);
         await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
@@ -1217,13 +1219,16 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         app.applyCloudSession(j);
         searchReaders('');
         const rawBooks = j.state && Array.isArray(j.state.books) ? j.state.books : [];
+        const rawQ = (j.state && Array.isArray(j.state.q) ? j.state.q.length : 0) + (j.state && Array.isArray(j.state.now) ? j.state.now.length : 0);
         if (!rawBooks.length && app.step === 'land') {
           const cta = document.querySelector('#l3body .l2-cta');
           if (cta && !document.getElementById('l2kickstart')) {
             const ks = document.createElement('div');
             ks.id = 'l2kickstart';
-            ks.style.cssText = 'margin:12px auto 0;max-width:540px;padding:10px 14px;border-radius:14px;background:#091129e6;border:1px solid #5CE1FF55;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;font:600 13.5px/1.35 Manrope,sans-serif;color:#DCE5FF';
-            ks.innerHTML = `<span>Signed in as <b style="color:#5CE1FF">@${esc(j.user.handle)}</b> · Add 3 favorites to activate your Passport</span><button type="button" data-go="pick" style="height:32px;padding:0 13px;border-radius:999px;border:0;background:#5CE1FF;color:#03040C;font:800 12px/1 Unbounded,sans-serif;cursor:pointer">Pick 3 Books &rarr;</button>`;
+            ks.style.cssText = 'margin:12px auto 0;max-width:560px;padding:10px 14px;border-radius:14px;background:#091129e6;border:1px solid #5CE1FF55;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:center;font:600 13.5px/1.35 Manrope,sans-serif;color:#DCE5FF';
+            ks.innerHTML = rawQ > 0
+              ? `<span>Signed in as <b style="color:#5CE1FF">@${esc(j.user.handle)}</b> · <b>${rawQ}</b> ${rawQ === 1 ? 'book' : 'books'} saved on your shelf</span><button type="button" data-act="openshelf" style="height:32px;padding:0 13px;border-radius:999px;border:0;background:#5CE1FF;color:#03040C;font:800 12px/1 Unbounded,sans-serif;cursor:pointer">Open My Queue (${rawQ})</button><button type="button" data-go="pick" style="height:32px;padding:0 12px;border-radius:999px;border:1px solid #5CE1FF66;background:#5CE1FF14;color:#fff;font:700 12px/1 Manrope,sans-serif;cursor:pointer">Pick 3 Favorites &rarr;</button>`
+              : `<span>Signed in as <b style="color:#5CE1FF">@${esc(j.user.handle)}</b> · Add 3 favorites to activate your Passport</span><button type="button" data-go="pick" style="height:32px;padding:0 13px;border-radius:999px;border:0;background:#5CE1FF;color:#03040C;font:800 12px/1 Unbounded,sans-serif;cursor:pointer">Pick 3 Books &rarr;</button>`;
             cta.insertAdjacentElement('beforebegin', ks);
           }
         }

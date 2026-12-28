@@ -58,7 +58,28 @@ export function overlap(a, b) {
   const sa = new Set(a.g), shared = b.g.filter(g => sa.has(g));
   const w = g => (FAMW[GENE.get(g)?.f] ?? 1) / Math.log(2 + (geneCount.get(g) || 1));
   const num = shared.reduce((n, g) => n + w(g), 0), den = new Set([...a.g, ...b.g]).size ? [...new Set([...a.g, ...b.g])].reduce((n, g) => n + w(g), 0) : 1;
-  return { score: num / den, shared };
+  const raw = num / den;
+  // Calibrated Story DNA resonance over a sparse 524-gene space (sharing 4 to 5 fine-grained genes is a ~90%+ resonance).
+  const topCap = a.g.map(w).sort((p, q) => q - p).slice(0, 5).reduce((s, v) => s + v, 0) || 1;
+  const pct = shared.length ? Math.min(98, Math.max(42, Math.round(Math.min(1, num / topCap) * 56 + 40))) : 0;
+  return { score: raw, pct, shared };
+}
+
+export function findCatalogMatch(rawQuery) {
+  const qn = norm(rawQuery);
+  if (!qn || qn.length < 2) return null;
+  const exact = BOOKS.find(b => b._nt === qn);
+  if (exact) return exact;
+  const qWords = words(rawQuery);
+  if (qWords.length < 2) return null;
+  for (const b of BOOKS) {
+    const tWords = [...b._t];
+    if (!tWords.length) continue;
+    const allTitleInQuery = tWords.every(w => qWords.includes(w));
+    const allQueryInTitleOrAuthor = qWords.every(w => b._t.has(w) || b._a.has(w) || b._s.has(w));
+    if (allTitleInQuery && allQueryInTitleOrAuthor) return b;
+  }
+  return null;
 }
 
 const rare = (b, want) => want.filter(g => b.g.includes(g)).reduce((n, g) => n + 1 / (geneCount.get(g) || 1), 0);
@@ -121,6 +142,8 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { genes: { type: 'array', items: { type: 'string' }, minItems: 1 }, match: { type: 'string', enum: ['all', 'any'] }, avoid: { type: 'array', items: { type: 'string' } }, limit: { type: 'integer', minimum: 1, maximum: 15 } }, required: ['genes'], additionalProperties: false } },
   { name: 'compare_books', description: 'Compare the Story DNA of 2 to 4 books: genes they all share, and genes unique to each.',
     input_schema: { type: 'object', properties: { books: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 4, description: 'Book ids or titles' } }, required: ['books'], additionalProperties: false } },
+  { name: 'recommend_for_genome', description: 'Rank the strongest unread book recommendations for the active reader by combining all books on their shelf/queue with optional mood or gene filters. Prefer this when a reader asks what THEY should read next.',
+    input_schema: { type: 'object', properties: { extra_genes: { type: 'array', items: { type: 'string' }, description: 'Optional extra gene or vibe slugs to steer tonight\'s pick' }, avoid: { type: 'array', items: { type: 'string' }, description: 'Optional gene slugs to avoid' }, limit: { type: 'integer', minimum: 1, maximum: 12 } }, additionalProperties: false } },
 ];
 
 const arr = x => Array.isArray(x) ? x.map(String) : [];
@@ -148,7 +171,7 @@ function runTool(name, input, seen, rdr) {
       .map(x => ({ x, ...overlap(b, x) })).filter(o => o.shared.length)
       .sort((p, q) => unreadBoost(p.x.id) - unreadBoost(q.x.id) || q.score - p.score).slice(0, lim(input.limit, 8, 12));
     mark(r.map(o => o.x));
-    return { for: { id: b.id, title: b.t }, results: r.map(o => ({ ...brief(o.x, rdr), match: Math.round(o.score * 100) + '%', shared_genes: o.shared.map(gname) })) };
+    return { for: { id: b.id, title: b.t }, results: r.map(o => ({ ...brief(o.x, rdr), dna_resonance: o.pct + '%', shared_genes: o.shared.map(gname) })) };
   }
   if (name === 'books_with_genes') {
     const want = arr(input.genes).filter(s => GENE.has(s)), avoid = new Set(arr(input.avoid));
@@ -166,7 +189,44 @@ function runTool(name, input, seen, rdr) {
     const shared = bs[0].g.filter(g => bs.every(b => b.g.includes(g)));
     return { books: bs.map(b => ({ id: b.id, title: b.t, author: b.a, unique_genes: b.g.filter(g => !bs.some(o => o !== b && o.g.includes(g))).map(gname) })),
       shared_by_all: shared.map(gname),
-      pairwise: bs.length > 2 ? bs.flatMap((a, i) => bs.slice(i + 1).map(b => ({ a: a.t, b: b.t, match: Math.round(overlap(a, b).score * 100) + '%' }))) : { match: Math.round(overlap(bs[0], bs[1]).score * 100) + '%' } };
+      pairwise: bs.length > 2 ? bs.flatMap((a, i) => bs.slice(i + 1).map(b => ({ a: a.t, b: b.t, dna_resonance: overlap(a, b).pct + '%' }))) : { dna_resonance: overlap(bs[0], bs[1]).pct + '%' } };
+  }
+  if (name === 'recommend_for_genome') {
+    const extra = arr(input.extra_genes).filter(s => GENE.has(s));
+    const avoid = new Set(arr(input.avoid));
+    const seedIds = [...(rdr?.readSet || []), ...(rdr?.nowSet || []), ...(rdr?.queueSet || [])];
+    const gWeights = new Map();
+    for (const id of seedIds) {
+      const bk = BYID.get(id); if (!bk) continue;
+      const mult = rdr?.readSet?.has(id) ? 1.4 : rdr?.nowSet?.has(id) ? 1.1 : 0.7;
+      for (const g of bk.g) {
+        const rarW = (FAMW[GENE.get(g)?.f] ?? 1) / Math.log(2 + (geneCount.get(g) || 1));
+        gWeights.set(g, (gWeights.get(g) || 0) + rarW * mult);
+      }
+    }
+    for (const g of extra) gWeights.set(g, (gWeights.get(g) || 0) + 1.8);
+    if (!gWeights.size) return { error: 'Reader has no shelf books or extra_genes yet. Use search_books or books_with_genes.' };
+    const topMax = [...gWeights.values()].sort((a, b) => b - a).slice(0, 6).reduce((s, v) => s + v, 0) || 1;
+    const usedSeries = new Set();
+    const ranked = BOOKS
+      .filter(b => !(rdr?.readSet?.has(b.id)) && !(rdr?.nowSet?.has(b.id)) && !(rdr?.queueSet?.has(b.id)) && !(rdr?.nopeSet?.has(b.id)) && !b.g.some(g => avoid.has(g)))
+      .map(b => {
+        const hits = b.g.filter(g => gWeights.has(g)).sort((x, y) => (gWeights.get(y) || 0) - (gWeights.get(x) || 0));
+        const raw = hits.reduce((s, g) => s + (gWeights.get(g) || 0), 0);
+        const extraHit = extra.filter(g => b.g.includes(g)).length * 1.4;
+        return { b, hits, sc: raw + extraHit + Math.log10(1 + (b.r || 0)) * 0.08, pct: Math.min(98, Math.max(48, Math.round(Math.min(1, raw / topMax) * 52 + 44))) };
+      })
+      .filter(o => o.hits.length > 0 && (!extra.length || extra.some(g => o.b.g.includes(g))))
+      .sort((p, q) => q.sc - p.sc);
+    const picks = [];
+    for (const o of ranked) {
+      if (picks.length >= lim(input.limit, 6, 12)) break;
+      if (o.b.se && usedSeries.has(o.b.se)) continue;
+      if (o.b.se) usedSeries.add(o.b.se);
+      picks.push(o);
+    }
+    mark(picks.map(o => o.b));
+    return { results: picks.map(o => ({ ...brief(o.b, rdr), dna_resonance: o.pct + '%', matching_genes: o.hits.slice(0, 5).map(gname) })) };
   }
   return { error: 'unknown tool' };
 }
@@ -194,7 +254,7 @@ ${FULL_GENE_LIST}`;
 const MAX_ROUNDS = 5;
 
 async function callAnthropicMessages(key, payload) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  let r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'x-api-key': key,
@@ -204,6 +264,19 @@ async function callAnthropicMessages(key, payload) {
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(45000),
   });
+  if (r.status === 400 && payload.thinking) {
+    const { thinking: _drop, ...rest } = payload;
+    r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(rest),
+      signal: AbortSignal.timeout(45000),
+    });
+  }
   if (!r.ok) {
     const t = (await r.text()).slice(0, 300);
     throw Object.assign(new Error(t || 'anthropic error'), { status: r.status });
@@ -212,7 +285,7 @@ async function callAnthropicMessages(key, payload) {
 }
 
 async function streamAnthropicRound(key, payload, signal, onDelta) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  let r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'x-api-key': key,
@@ -222,6 +295,19 @@ async function streamAnthropicRound(key, payload, signal, onDelta) {
     body: JSON.stringify({ ...payload, stream: true }),
     signal,
   });
+  if (r.status === 400 && payload.thinking) {
+    const { thinking: _drop, ...rest } = payload;
+    r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ ...rest, stream: true }),
+      signal,
+    });
+  }
   if (!r.ok) {
     const t = (await r.text()).slice(0, 300);
     throw Object.assign(new Error(t || 'anthropic error'), { status: r.status });
@@ -245,9 +331,8 @@ async function streamAnthropicRound(key, payload, signal, onDelta) {
       try { ev = JSON.parse(raw); } catch { continue; }
       if (ev.type === 'content_block_start' && ev.content_block) {
         const cb = ev.content_block;
-        blocks[ev.index] = cb.type === 'tool_use'
-          ? { type: 'tool_use', id: cb.id, name: cb.name, _json: '' }
-          : { type: 'text', text: cb.text || '' };
+        if (cb.type === 'tool_use') blocks[ev.index] = { type: 'tool_use', id: cb.id, name: cb.name, _json: '' };
+        else if (cb.type === 'text') blocks[ev.index] = { type: 'text', text: cb.text || '' };
       } else if (ev.type === 'content_block_delta' && ev.delta) {
         const blk = blocks[ev.index];
         if (!blk) continue;
@@ -276,21 +361,24 @@ async function streamAnthropicRound(key, payload, signal, onDelta) {
 function buildReaderPromptBlock(rawReader) {
   if (!rawReader || typeof rawReader !== 'object') return { rdr: null, text: '' };
   const readIds = (Array.isArray(rawReader.read) ? rawReader.read : []).map(String).filter(id => BYID.has(id)).slice(0, 80);
+  const nowIds = (Array.isArray(rawReader.readingNow) ? rawReader.readingNow : []).map(String).filter(id => BYID.has(id)).slice(0, 20);
   const queueIds = (Array.isArray(rawReader.queue) ? rawReader.queue : []).map(String).filter(id => BYID.has(id)).slice(0, 50);
   const lovedGenes = (Array.isArray(rawReader.lovedGenes) ? rawReader.lovedGenes : []).map(s => String(s).replace(/[\r\n]/g, ' ').trim().slice(0, 50)).filter(Boolean).slice(0, 8);
   const klass = String(rawReader.klass || '').replace(/[\r\n]/g, ' ').trim().slice(0, 40);
-  const readSet = new Set(readIds), queueSet = new Set(queueIds);
-  if (!readSet.size && !queueSet.size && !lovedGenes.length) return { rdr: null, text: '' };
+  const readSet = new Set(readIds), nowSet = new Set(nowIds), queueSet = new Set(queueIds);
+  if (!readSet.size && !nowSet.size && !queueSet.size && !lovedGenes.length) return { rdr: null, text: '' };
   const readTitles = readIds.slice(0, 28).map(id => `${BYID.get(id).t} (${id})`).join(', ');
+  const nowTitles = nowIds.slice(0, 8).map(id => `${BYID.get(id).t} (${id})`).join(', ');
   const queueTitles = queueIds.slice(0, 16).map(id => `${BYID.get(id).t} (${id})`).join(', ');
   const lines = [
-    'Active Reader Genome (tailor your picks to this reader; do NOT recommend books already listed in Read unless asked to discuss or compare them):',
+    'Active Reader Genome (use recommend_for_genome when asked what to read next; do NOT recommend books already listed in Read or Currently Reading unless asked to discuss or compare them):',
     klass ? `- Reader class: ${klass}` : '',
     lovedGenes.length ? `- Dominant loved Story DNA genes: ${lovedGenes.join(', ')}` : '',
     readTitles ? `- Already read (${readSet.size}): ${readTitles}` : '',
+    nowTitles ? `- Currently reading right now (${nowSet.size}): ${nowTitles}` : '',
     queueTitles ? `- Currently in reading queue (${queueSet.size}): ${queueTitles}` : '',
   ].filter(Boolean);
-  return { rdr: { readSet, queueSet }, text: lines.join('\n') };
+  return { rdr: { readSet, nowSet, queueSet }, text: lines.join('\n') };
 }
 
 function finalizeReplyText(rawText) {
@@ -337,7 +425,8 @@ export async function chat(req, res, { ip, send, body, secret, settings, limited
 
   const baseParams = {
     model: s.chatModel || 'claude-sonnet-5-5',
-    max_tokens: 2400,
+    max_tokens: 1800,
+    thinking: { type: 'disabled' },
     system: sysBlocks,
     tools: TOOLS,
   };
@@ -408,7 +497,7 @@ export async function chat(req, res, { ip, send, body, secret, settings, limited
       const uses = content.filter(c => c.type === 'tool_use');
       text = content.filter(c => c.type === 'text').map(c => c.text).join('');
       if (r.stop_reason !== 'tool_use' || !uses.length) break;
-      messages.push({ role: 'assistant', content });
+      messages.push({ role: 'assistant', content: content.filter(c => c.type === 'text' || c.type === 'tool_use') });
       messages.push({
         role: 'user',
         content: uses.map(u => {

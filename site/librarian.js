@@ -104,11 +104,12 @@
     const app = window.SDNA;
     if (!app || !app.S) return undefined;
     const read = Array.isArray(app.S.books) ? app.S.books.slice(0, 60) : [];
+    const readingNow = Array.isArray(app.S.now) ? app.S.now.slice(0, 20) : [];
     const queue = Array.isArray(app.S.q) ? app.S.q.slice(0, 40) : [];
     const lovedGenes = app.topGenes ? app.topGenes().filter(e => e[1] >= 1).slice(0, 8).map(e => app.tl ? app.tl(e[0]) : e[0]) : [];
     const klass = app.klass ? app.klass() : '';
-    if (!read.length && !queue.length && !lovedGenes.length) return undefined;
-    return { read, queue, lovedGenes, klass };
+    if (!read.length && !readingNow.length && !queue.length && !lovedGenes.length) return undefined;
+    return { read, readingNow, queue, lovedGenes, klass };
   }
 
   function inQueue(id) {
