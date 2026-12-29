@@ -4,6 +4,9 @@ Steps (each can be switched with STEPS env, default all):
   genes   - sync genes table from genes_sf.json (append only)
   core    - curated core list (core.txt): Open Library match, upsert, genes as source claude-v1
   catalog - long tail from Open Library search by sci-fi subjects, genes from subject_map at low confidence
+  kimi    - Kimi swarm sci-fi stubs (kimi_sf.json)
+  kimiv2  - Kimi v2 receipt-backed gene review (ingest/kimi_v2/*.json)
+  neonv3  - Neon v3 receipt-backed Story DNA, vibes, scales, verdicts, and co-loves (ingest/neon_v3/*.json)
   desc    - fetch work descriptions for books missing one (core first, then most read)
   prune   - flag catalog rows that are not really sci-fi (fantasy, horror, non-fiction, non-English) and duplicate core rows
   export  - write /out/data/books_sf.json (shown genes) and /out/data/catalog_sf.json (lite)
@@ -425,6 +428,96 @@ def step_kimiv2(db):
                 c.execute("INSERT INTO ingest_rows(batch,kind,payload) VALUES (%s,'gene_proposal',%s)", (bname, json.dumps(r)))
             log(f"kimiv2 {bname}: {n}")
 
+# ---------- neon v3 (receipt-backed Story DNA, vibes, 11 scales, reader verdicts, co-loves) ----------
+# NEON_V3="neon_sf_20261126_01,neon_sf_20261228_02" loads ingest/neon_v3/<batch>.json.
+# confirm/add -> source neon-v3, shown, confidence 0.92, evidence = [{u, q}].
+# reject -> neon-v3 row state rejected, hides claude-v1 non-fact guesses.
+def step_neonv3(db):
+    batches = [b.strip() for b in os.environ.get("NEON_V3", "neon_sf_20261126_01,neon_sf_20261228_02").split(",") if b.strip()]
+    with db.cursor() as c:
+        gids = gene_id_map(c)
+        c.execute("SELECT to_regclass('public.evidence') IS NOT NULL")
+        has_ev = bool(c.fetchone()[0])
+        def book(slug, olk, title=None, author=None):
+            if slug:
+                c.execute("SELECT id FROM books WHERE slug=%s", (slug,)); r = c.fetchone()
+                if r: return r[0]
+            if olk:
+                c.execute("SELECT id FROM books WHERE ol_key=%s", (olk,)); r = c.fetchone()
+                if r: return r[0]
+            if title:
+                c.execute("SELECT id FROM books WHERE lower(title)=lower(%s) AND excluded_reason IS NULL ORDER BY (tier='core') DESC, readers DESC NULLS LAST LIMIT 1", (title,))
+                r = c.fetchone()
+                if r: return r[0]
+            return None
+        for bname in batches:
+            p = os.path.join(HERE, "neon_v3", bname + ".json")
+            if not os.path.exists(p):
+                log(f"neonv3 skip missing {p}"); continue
+            d = json.load(open(p, encoding="utf-8"))
+            n = {"confirm": 0, "add": 0, "reject": 0, "hidden_v1": 0, "kept_fact": 0, "nobook": 0, "scales": 0, "verdicts": 0, "coloves": 0, "docs": 0, "links": 0, "flags": 0}
+            for r in d.get("genes", []):
+                bid = book(r.get("b"), r.get("k"), r.get("t"), r.get("a")); gid = gids.get(r["g"])
+                if not bid or not gid: n["nobook"] += 1; continue
+                ev_list = r.get("e") or []
+                ev = json.dumps(ev_list, ensure_ascii=False)
+                v = r["v"]
+                state = "rejected" if v == "reject" else "shown"
+                conf = 0.92 if v != "reject" else 0.0
+                pres = r.get("p") if v != "reject" else -1
+                c.execute("""INSERT INTO book_genes(book_id,gene_id,source,presence,confidence,state,evidence) VALUES (%s,%s,'neon-v3',%s,%s,%s,%s)
+                             ON CONFLICT (book_id,gene_id,source) DO UPDATE SET presence=EXCLUDED.presence, confidence=EXCLUDED.confidence,
+                             state=EXCLUDED.state, evidence=EXCLUDED.evidence""", (bid, gid, pres if pres is not None else 1, conf, state, ev))
+                n[v] = n.get(v, 0) + 1
+                if v == "reject":
+                    if r["g"] in KEEP_ON_REJECT: n["kept_fact"] += 1
+                    else:
+                        c.execute("UPDATE book_genes SET state='hidden' WHERE book_id=%s AND gene_id=%s AND source='claude-v1' AND state='shown'", (bid, gid))
+                        n["hidden_v1"] += c.rowcount
+                elif has_ev and ev_list:
+                    tk = "vibe" if r["g"].startswith("vibe_") else "gene"
+                    e0 = ev_list[0]
+                    c.execute("""INSERT INTO evidence(book_id,target_kind,target,value,source,strength,polarity,receipt_url,receipt_text,license)
+                                 VALUES (%s,%s,%s,'','neon-v3',0.92,1,%s,%s,'public-quote')
+                                 ON CONFLICT (book_id,target_kind,target,source,value) DO UPDATE
+                                 SET strength=EXCLUDED.strength, receipt_url=EXCLUDED.receipt_url, receipt_text=EXCLUDED.receipt_text, fetched_at=now()""",
+                              (bid, tk, r["g"], e0.get("u"), (e0.get("q") or "")[:500] or None))
+            for r in d.get("scales", []):
+                bid = book(r.get("b"), r.get("k"))
+                if not bid or r.get("x") is None: continue
+                c.execute("""INSERT INTO book_scales(book_id,scale,value,source) VALUES (%s,%s,%s,'neon-v3')
+                             ON CONFLICT (book_id,scale,source) DO UPDATE SET value=EXCLUDED.value""", (bid, r["s"], r["x"])); n["scales"] += 1
+            if has_ev:
+                for r in d.get("verdicts", []):
+                    bid = book(r.get("b"), r.get("k"))
+                    if not bid: continue
+                    for vk in r.get("vk") or []:
+                        c.execute("""INSERT INTO evidence(book_id,target_kind,target,value,source,strength,polarity,receipt_url,receipt_text,license)
+                                     VALUES (%s,'verdict',%s,%s,'neon-v3',0.85,%s,%s,%s,'public-reader-quote')
+                                     ON CONFLICT (book_id,target_kind,target,source,value) DO NOTHING""",
+                                  (bid, vk, str(r.get("cid") or ""), -1 if vk in ("hype","slog","notme","quit") else 1, r.get("u"), (r.get("q") or "")[:500] or None))
+                        n["verdicts"] += 1
+            for r in d.get("docs", []):
+                for b in r.get("b") or [None]:
+                    bid = book(b, None) if b else None
+                    c.execute("SELECT 1 FROM source_docs WHERE url IS NOT DISTINCT FROM %s AND book_id IS NOT DISTINCT FROM %s", (r.get("u"), bid))
+                    if c.fetchone(): continue
+                    c.execute("INSERT INTO source_docs(book_id,source_type,url,content) VALUES (%s,%s,%s,%s)", (bid, "neon-v3:" + (r.get("t") or "doc"), r.get("u"), r.get("c")))
+                    n["docs"] += 1
+            for r in d.get("links", []):
+                bid = book(r.get("b"), r.get("k"))
+                if bid and (r.get("ap") or r.get("u")):
+                    c.execute("UPDATE books SET free_url=COALESCE(free_url,%s) WHERE id=%s", (r["u"], bid)); n["links"] += 1
+            for r in d.get("flags", []):
+                bid = book(r.get("b"), r.get("k"))
+                if bid:
+                    c.execute("UPDATE books SET flags=(SELECT array_agg(DISTINCT x) FROM unnest(coalesce(flags,'{}') || ARRAY[%s]) x) WHERE id=%s", (r["f"], bid)); n["flags"] += 1
+            for r in d.get("co_loves", []):
+                c.execute("INSERT INTO ingest_rows(batch,kind,payload) VALUES (%s,'co_love',%s)", (bname, json.dumps(r, ensure_ascii=False))); n["coloves"] += 1
+            for r in d.get("proposals", []):
+                c.execute("INSERT INTO ingest_rows(batch,kind,payload) VALUES (%s,'gene_proposal',%s)", (bname, json.dumps(r, ensure_ascii=False)))
+            log(f"neonv3 {bname}: {n}")
+
 # ---------- gene fill (editorial picks for thin genes) ----------
 # GENE_FILL="seq_01,..." loads ingest/claude_v2/<batch>.json rows {ref,title,author,gene,confidence,why}.
 # ref = book slug or /works/ key; null ref -> Open Library title+author lookup, added as a catalog book.
@@ -523,8 +616,8 @@ def step_prune(db):
     with db.cursor() as c:
         c.execute("SELECT id, title, author, readers, subjects FROM books WHERE tier='catalog'")
         rows = c.fetchall(); counts = {}; flagged = []
-        # editorial picks (claude-v2 fill/vibes, kimi-v2 evidenced) were chosen by hand as sci-fi; never prune them on OL subjects
-        c.execute("SELECT DISTINCT book_id FROM book_genes WHERE state='shown' AND source IN ('claude-v2','kimi-v2')")
+        # editorial picks (claude-v2 fill/vibes, kimi-v2 and neon-v3 evidenced) were chosen by hand as sci-fi; never prune them on OL subjects
+        c.execute("SELECT DISTINCT book_id FROM book_genes WHERE state='shown' AND source IN ('claude-v2','kimi-v2','neon-v3')")
         keep = {x[0] for x in c.fetchall()}
         for bid, title, author, readers, subj in rows:
             r = None if bid in keep else prune_reason(title, subj)
@@ -565,7 +658,7 @@ def step_export(db):
                      WHERE b.genre='sf' AND b.excluded_reason IS NULL GROUP BY b.id ORDER BY (b.tier='core') DESC, b.readers DESC NULLS LAST, b.id""")
         full, lite = [], []
         for (bid, slug, title, author, year, series, sno, cover, olk, desc, tier, readers, free_url, flags, genes) in c.fetchall():
-            seen = {}; ver = {g["slug"] for g in genes if g.get("source") == "kimi-v2"}
+            seen = {}; ver = {g["slug"] for g in genes if g.get("source") in ("kimi-v2", "neon-v3")}
             for g in genes:
                 if g["slug"] not in seen or g["confidence"] > seen[g["slug"]]["confidence"]: seen[g["slug"]] = g
             gl = [{"slug": g["slug"], "confidence": float(g["confidence"]), **({"verified": True} if g["slug"] in ver else {})} for g in seen.values()]

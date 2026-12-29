@@ -161,17 +161,24 @@ function runTool(name, input, seen, rdr) {
     return { id: b.id, title: b.t, author: b.a, year: b.y, series: b.se, series_number: b.si, readers_logged: b.r || 0,
       already_read: rdr?.readSet?.has(b.id) || undefined, in_queue: rdr?.queueSet?.has(b.id) || undefined,
       description: b.d || 'No description on file', reader_added: !!b.u,
+      ...(b.free?.url ? { free_legal_url: b.free.url } : {}),
+      ...(Array.isArray(b.vd) && b.vd.length ? { reader_verdicts: b.vd } : {}),
+      ...(b.sh ? { story_turn: b.sh } : {}),
+      ...(b.sc ? { feel_scales: b.sc } : {}),
+      ...(Array.isArray(b.cl) && b.cl.length ? { reader_co_loves: b.cl.slice(0, 6).map(c => ({ id: c.id, title: c.t, author: c.a, mentions: c.m, shared_genes: (c.g || []).map(gname) })) } : {}),
       genes: b.g.map(s => ({ slug: s, name: gname(s), meaning: GENE.get(s)?.d, family: GENE.get(s)?.f, verified_with_sources: (b.v || []).includes(s) || undefined })) };
   }
   if (name === 'similar_books') {
     const b = findBook(String(input.book || '')); if (!b) return { error: 'Not in the library' };
     seen.add(b.id);
+    const clMap = new Map((Array.isArray(b.cl) ? b.cl : []).filter(c => c && c.id).map(c => [c.id, c.m || 1]));
     const must = arr(input.must_have), avoid = new Set(arr(input.avoid));
     const r = BOOKS.filter(x => x.id !== b.id && (!x.se || x.se !== b.se) && must.every(g => x.g.includes(g)) && !x.g.some(g => avoid.has(g)))
-      .map(x => ({ x, ...overlap(b, x) })).filter(o => o.shared.length)
-      .sort((p, q) => unreadBoost(p.x.id) - unreadBoost(q.x.id) || q.score - p.score).slice(0, lim(input.limit, 8, 12));
+      .map(x => { const ov = overlap(b, x); const cm = clMap.get(x.id) || 0; return { x, ...ov, cm, rankScore: ov.score + (cm ? 0.14 * Math.min(4, cm) : 0) }; })
+      .filter(o => o.shared.length || o.cm)
+      .sort((p, q) => unreadBoost(p.x.id) - unreadBoost(q.x.id) || q.rankScore - p.rankScore).slice(0, lim(input.limit, 8, 12));
     mark(r.map(o => o.x));
-    return { for: { id: b.id, title: b.t }, results: r.map(o => ({ ...brief(o.x, rdr), dna_resonance: o.pct + '%', shared_genes: o.shared.map(gname) })) };
+    return { for: { id: b.id, title: b.t }, results: r.map(o => ({ ...brief(o.x, rdr), dna_resonance: o.pct + '%', shared_genes: o.shared.map(gname), ...(o.cm ? { reader_co_love_mentions: o.cm } : {}) })) };
   }
   if (name === 'books_with_genes') {
     const want = arr(input.genes).filter(s => GENE.has(s)), avoid = new Set(arr(input.avoid));

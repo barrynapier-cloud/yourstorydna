@@ -61,6 +61,15 @@ const afterDataIdx = html.indexOf('// ---- fx: shared');
 assert.ok(afterDataIdx > 0, 'Missing fx section marker');
 const uiSlice = html.slice(afterDataIdx);
 assert.equal((uiSlice.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash (U+2014) in UI code');
+assert.ok(!/(?<![/\w.-])u\/[A-Za-z0-9_-]{2,}|\/user\/[A-Za-z0-9_-]{2,}/.test(html), 'Found Reddit u/ username handle in site/index.html');
+
+// 1a. Validate site/data/reader_dna.json integrity (evidenced Story DNA, zero em dashes, zero usernames, zero forbidden domains)
+const readerDnaRaw = fs.readFileSync(path.join(root, 'site/data/reader_dna.json'), 'utf8');
+assert.equal((readerDnaRaw.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in site/data/reader_dna.json');
+assert.ok(!/(?<![/\w.-])u\/[A-Za-z0-9_-]{2,}|\/user\/[A-Za-z0-9_-]{2,}/.test(readerDnaRaw), 'Found username handle in site/data/reader_dna.json');
+assert.ok(!/(goodreads\.com|amazon\.|amzn\.to|thestorygraph\.com|perplexity\.ai|annas-archive|libgen|z-lib|oceanofpdf)/i.test(readerDnaRaw), 'Found forbidden source URL in site/data/reader_dna.json');
+const readerDna = JSON.parse(readerDnaRaw);
+assert.ok(Object.keys(readerDna).length >= 200, `Expected >= 200 hydrated books in reader_dna.json, got ${Object.keys(readerDna).length}`);
 
 // 1b. Unit-verify non-destructive cloud/local genome merge, privacy-safe Passport JSON, and Passport 1200x630 PNG OG card
 const { mergeStates, buildPublicPassport } = await import(path.join(root, 'api/auth.js'));

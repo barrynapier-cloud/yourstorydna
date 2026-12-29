@@ -2,7 +2,7 @@
 // - Never intercepts /api/* or non-GET requests (keeps SSE chat streaming and mutations untouched).
 // - Network-first with offline cache fallback for HTML and JS so releases pushed to main appear immediately.
 // - Stale-while-revalidate for /data/*, /art/*, and /icon-* so catalog hydration and repeats are near-instant.
-const CACHE = 'sdna-shell-v40';
+const CACHE = 'sdna-shell-v41';
 const PRECACHE = [
   '/',
   '/claude-shim.js',
@@ -11,6 +11,7 @@ const PRECACHE = [
   '/manifest.webmanifest',
   '/icon-192.png',
   '/data/catalog_extra.json',
+  '/data/reader_dna.json',
 ];
 
 self.addEventListener('install', event => {
