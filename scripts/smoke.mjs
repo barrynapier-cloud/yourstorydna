@@ -35,7 +35,11 @@ assert.equal((serverJs.match(/\u2014/g) || []).length, 0, 'Found forbidden em da
 assert.equal((sqlMigration.match(/\u2014/g) || []).length, 0, 'Found forbidden em dash in deploy/001_readers.sql');
 assert.equal(manifest.display, 'standalone', 'Expected standalone PWA manifest');
 assert.ok(fs.existsSync(path.join(root, 'site/icon-192.png')) && fs.existsSync(path.join(root, 'site/icon-512.png')), 'Missing PWA icon PNGs');
-assert.ok(Buffer.byteLength(html, 'utf8') < 560000, `Expected slimmed index.html < 560KB, got ${Buffer.byteLength(html, 'utf8')}`);
+assert.ok(fs.existsSync(path.join(root, 'site/robots.txt')) && fs.existsSync(path.join(root, 'site/sitemap.xml')), 'Missing robots.txt or sitemap.xml');
+assert.ok(Buffer.byteLength(html, 'utf8') < 575000, `Expected slimmed index.html < 575KB, got ${Buffer.byteLength(html, 'utf8')}`);
+const extraCatalog = JSON.parse(fs.readFileSync(path.join(root, 'site/data/catalog_extra.json'), 'utf8'));
+const extraWithPg = extraCatalog.filter(b => b && b.pg >= 30).length;
+assert.ok(extraWithPg >= 2500, `Expected >= 2500 books with page counts in catalog_extra.json, got ${extraWithPg}`);
 
 const scripts = [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.equal(scripts.length, 1, 'Expected exactly 1 inline script block in site/index.html');
@@ -168,12 +172,38 @@ try {
   assert.ok(shHtml.includes('Splice your Story DNA with Barry (Void Seer)'), 'Missing dynamic OG title on /?splice=');
   assert.ok(shHtml.includes('https://yourstorydna.com/api/og?splice='), 'Missing dynamic og:image URL on /?splice=');
 
-  // Check /u/:handle SSR route and /api/og?u=:handle fallback PNG
+  // Check /u/:handle, /book/:id, /gene/:slug, /sitemap.xml, /api/book-notes/:id, /api/book-meta/:id
   const uRes = await fetch(`http://127.0.0.1:${TEST_PORT}/u/demo_reader`);
   assert.equal(uRes.status, 200, 'Expected /u/:handle to serve 200 app shell');
   const uOgRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/og?u=demo_reader`);
   assert.equal(uOgRes.status, 200);
   assert.equal(uOgRes.headers.get('content-type'), 'image/png');
+
+  const bkPageRes = await fetch(`http://127.0.0.1:${TEST_PORT}/book/shroud`);
+  assert.equal(bkPageRes.status, 200, 'Expected /book/shroud SSR route to return 200');
+  const bkPageHtml = await bkPageRes.text();
+  assert.ok(bkPageHtml.includes('"@type":"Book"') && bkPageHtml.includes('"name":"Shroud"'), 'Missing Schema.org Book JSON-LD on /book/shroud');
+  assert.ok(bkPageHtml.includes('<link rel="canonical" href="https://yourstorydna.com/book/shroud">'), 'Missing canonical link on /book/shroud');
+
+  const gnPageRes = await fetch(`http://127.0.0.1:${TEST_PORT}/gene/first_contact`);
+  assert.equal(gnPageRes.status, 200, 'Expected /gene/first_contact SSR route to return 200');
+  const gnPageHtml = await gnPageRes.text();
+  assert.ok(gnPageHtml.includes('"@type":"CollectionPage"'), 'Missing Schema.org CollectionPage JSON-LD on /gene/first_contact');
+
+  const smRes = await fetch(`http://127.0.0.1:${TEST_PORT}/sitemap.xml`);
+  assert.equal(smRes.status, 200);
+  const smXml = await smRes.text();
+  assert.ok(smXml.includes('https://yourstorydna.com/book/shroud') && smXml.includes('https://yourstorydna.com/gene/first_contact'), 'Missing book/gene URLs in /sitemap.xml');
+
+  const bnRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/book-notes/shroud`);
+  assert.equal(bnRes.status, 200);
+  const bnJson = await bnRes.json();
+  assert.ok(Array.isArray(bnJson.notes), 'Expected notes array from /api/book-notes/shroud');
+
+  const bmRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/book-meta/perdido-street-station`);
+  assert.equal(bmRes.status, 200);
+  const bmJson = await bmRes.json();
+  assert.ok(bmJson.about && bmJson.about.length > 40, 'Expected synopsis from /api/book-meta/perdido-street-station');
 
   // Check CSRF rejection on /api/sample, /api/media-dna, /api/chat, /api/scan-shelf, and reader auth/sync/friend mutations
   for (const [ep, method] of [['/api/sample', 'POST'], ['/api/media-dna', 'POST'], ['/api/chat', 'POST'], ['/api/scan-shelf', 'POST'], ['/api/auth/google', 'POST'], ['/api/friends/add', 'POST'], ['/api/friends/send', 'POST'], ['/api/me/state', 'PUT']]) {

@@ -398,11 +398,64 @@ export async function getCommunityPulse(db, tagSet) {
   return data;
 }
 
+const VALID_VERDICTS = new Set(['must', 'days', 'brain', '3am', 'turner', 'wrecked', 'guilty', 'slowworth', 'hype', 'slog', 'notme', 'quit']);
+export async function getPublicBookNotes(db, bookId, tagSet) {
+  if (!db || !isBookId(bookId)) return [];
+  const r = await db.query(
+    `SELECT handle, name, picture, state
+     FROM site_users
+     WHERE is_public = true AND blocked = false
+       AND (
+         (jsonb_typeof(state->'notes') = 'object' AND (state->'notes') ? $1)
+         OR (jsonb_typeof(state->'v') = 'object' AND (state->'v') ? $1)
+       )
+     ORDER BY last_seen_at DESC
+     LIMIT 16`,
+    [bookId]
+  );
+  return r.rows.map(row => {
+    const st = row.state || {};
+    const sum = computeSummaryFromState(st, tagSet);
+    const rawNote = st.notes && typeof st.notes[bookId] === 'string' ? st.notes[bookId] : '';
+    const note = rawNote.replace(/\u2014/g, ', ').replace(/\s+/g, ' ').trim().slice(0, 240);
+    const verdicts = st.v && Array.isArray(st.v[bookId])
+      ? st.v[bookId].filter(v => typeof v === 'string' && (VALID_VERDICTS.has(v) || /^[a-z_]{2,20}$/.test(v))).slice(0, 2)
+      : [];
+    const status = Array.isArray(st.now) && st.now.includes(bookId)
+      ? 'reading'
+      : Array.isArray(st.books) && st.books.includes(bookId)
+        ? 'read'
+        : 'queued';
+    if (!note && !verdicts.length) return null;
+    return {
+      handle: row.handle,
+      name: row.name || row.handle,
+      picture: row.picture || '',
+      hue: (hashStr(row.handle) % 300) + 30,
+      lv: sum.lv,
+      roleName: sum.roleName,
+      status,
+      verdicts,
+      note,
+    };
+  }).filter(Boolean);
+}
+
 export async function handleReaderRoutes(req, res, ctx) {
   const { path, parsedUrl, ip, db, ensure, send, body, limited, checkSameOrigin, cookies, verifyGoogle, getGoogleClientId, tagSet, sanitizeBookPayload, allowLocal } = ctx;
   const M = req.method;
 
   if (M !== 'GET' && M !== 'HEAD' && !checkSameOrigin(req)) return send(res, 403, { error: 'forbidden' });
+
+  // Public read-only book margin notes route degrades gracefully to empty list when DB is offline
+  const bnm0 = path.match(/^\/api\/book-notes\/([a-z0-9-]{2,180})$/);
+  if (bnm0 && M === 'GET') {
+    if (limited(ip, 'bnotes', 300)) return send(res, 429, { error: 'rate' });
+    if (!db || !(await ensure())) return send(res, 200, { bookId: bnm0[1], notes: [] });
+    const notes = await getPublicBookNotes(db, bnm0[1], tagSet);
+    return send(res, 200, { bookId: bnm0[1], notes });
+  }
+
   if (!db || !(await ensure())) return send(res, 503, { error: 'unavailable' });
 
   const cid = await getGoogleClientId();

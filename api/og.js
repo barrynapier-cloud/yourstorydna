@@ -328,6 +328,15 @@ export async function renderOgPng(searchParams, passport = null) {
   return png;
 }
 
+const GENRE_LABELS = {
+  sf: 'Science Fiction',
+  fantasy: 'Fantasy',
+  thriller: 'Thriller & Mystery',
+  horror: 'Horror & Weird Fiction',
+  literary: 'Literary Fiction',
+  historical: 'Historical Fiction',
+};
+
 export function buildShareMeta(searchParams, baseOrigin = 'https://yourstorydna.com', passport = null) {
   const m = parseCardModel(searchParams, passport);
   if (passport && passport.handle) {
@@ -337,19 +346,74 @@ export function buildShareMeta(searchParams, baseOrigin = 'https://yourstorydna.
       description: m.ogDesc,
       imageUrl: `${baseOrigin}/api/og?u=${h}`,
       pageUrl: `${baseOrigin}/u/${h}`,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'ProfilePage',
+        name: m.ogTitle,
+        description: m.ogDesc,
+        url: `${baseOrigin}/u/${h}`,
+      },
     };
+  }
+  const bookId = searchParams.get('book');
+  if (bookId) {
+    const b = findBook(bookId);
+    if (b) {
+      const bid = encodeURIComponent(b.id);
+      const pageUrl = `${baseOrigin}/book/${bid}`;
+      const imageUrl = `${baseOrigin}/api/og?book=${bid}`;
+      const ld = {
+        '@context': 'https://schema.org',
+        '@type': 'Book',
+        name: b.t,
+        ...(b.a ? { author: { '@type': 'Person', name: b.a } } : {}),
+        ...(b.y ? { datePublished: String(b.y) } : {}),
+        ...(b.pg ? { numberOfPages: +b.pg } : {}),
+        genre: GENRE_LABELS[b.ge] || 'Fiction',
+        description: m.ogDesc,
+        url: pageUrl,
+        image: imageUrl,
+      };
+      return { title: m.ogTitle, description: m.ogDesc, imageUrl, pageUrl, jsonLd: ld };
+    }
+  }
+  const geneSlug = searchParams.get('gene');
+  if (geneSlug && (TAG_NAMES[geneSlug] || GENE.has(geneSlug))) {
+    const gs = encodeURIComponent(geneSlug);
+    const pageUrl = `${baseOrigin}/gene/${gs}`;
+    const imageUrl = `${baseOrigin}/api/og?gene=${gs}`;
+    const carriers = LIB.books.filter(b => (b.g || []).includes(geneSlug)).slice(0, 10);
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: m.ogTitle,
+      description: m.ogDesc,
+      url: pageUrl,
+      image: imageUrl,
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: carriers.map((b, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          name: b.t,
+          url: `${baseOrigin}/book/${encodeURIComponent(b.id)}`,
+        })),
+      },
+    };
+    return { title: m.ogTitle, description: m.ogDesc, imageUrl, pageUrl, jsonLd: ld };
   }
   const qs = searchParams.toString();
   const imgUrl = `${baseOrigin}/api/og${qs ? '?' + qs : ''}`;
   const pageUrl = `${baseOrigin}/${qs ? '?' + qs : ''}`;
-  return { title: m.ogTitle, description: m.ogDesc, imageUrl: imgUrl, pageUrl };
+  return { title: m.ogTitle, description: m.ogDesc, imageUrl: imgUrl, pageUrl, jsonLd: null };
 }
 
 export function injectShareMeta(html, searchParams, baseOrigin = 'https://yourstorydna.com', passport = null) {
-  const { title, description, imageUrl, pageUrl } = buildShareMeta(searchParams, baseOrigin, passport);
+  const { title, description, imageUrl, pageUrl, jsonLd } = buildShareMeta(searchParams, baseOrigin, passport);
   const t = escXml(title), d = escXml(description), im = escXml(imageUrl), u = escXml(pageUrl);
+  const extraHead = `<link rel="canonical" href="${u}">` + (jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : '');
   return html
-    .replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`)
+    .replace(/<title>[^<]*<\/title>/, `<title>${t}</title>${extraHead}`)
     .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${d}">`)
     .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${t}">`)
     .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${d}">`)

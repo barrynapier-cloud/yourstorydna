@@ -194,6 +194,21 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     document.head.appendChild(st);
   }
 
+  function matchLen(b, lenKey) {
+    if (!lenKey) return true;
+    const p = (b && b.pg) || 340;
+    if (lenKey === 'quick') return p < 280;
+    if (lenKey === 'mid') return p >= 280 && p <= 460;
+    if (lenKey === 'epic') return p > 460;
+    return true;
+  }
+  function estHours(b) {
+    const p = (b && b.pg) || 0;
+    if (!p) return '';
+    const h = Math.max(1.5, Math.round((p / 58) * 2) / 2);
+    return `${p}p · ~${h}h`;
+  }
+
   function matchMediaLocal(q) {
     const nq = norm(q); if (nq.length < 2) return [];
     const tokens = nq.split(/[,+/&]|\band\b/).map(s => s.trim()).filter(s => s.length >= 2);
@@ -358,25 +373,27 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       if (onTab && onTab.scrollIntoView) onTab.scrollIntoView({ block: 'nearest', inline: 'center' });
       const body = wrap.querySelector('#obvBody');
       if (tab === 'vibe') {
-        let curV = ['vibe_eerie', 'vibe_mysterious'], curG = '';
+        let curV = ['vibe_eerie', 'vibe_mysterious'], curG = '', curLen = '';
         const vibes = app.VIBES_LIST || [], vmap = app.VIBE_MAP || {}, combos = app.VIBE_COMBOS || [];
         const renderVibeTab = () => {
-          const matches = app.B.filter(b => !app.S.books.includes(b.id) && !(app.S.nope || []).includes(b.id) && (!curG || b.genre === curG))
+          const matches = app.B.filter(b => !app.S.books.includes(b.id) && !(app.S.nope || []).includes(b.id) && (!curG || b.genre === curG) && matchLen(b, curLen))
             .map(b => { const hits = curV.filter(v => app.hasVibe(b, v)); return { b, hits, sc: hits.length * 14 + Math.log10(1 + (b.oln || 0)) }; })
             .filter(o => curV.length ? o.hits.length > 0 : true)
             .sort((a, c) => c.sc - a.sc)
             .slice(0, 6);
-          body.innerHTML = `<p style="margin:0 0 10px;color:#AEB9DA">Tap a mood combo or blend up to 3 vibes you are in the mood for tonight.</p>
+          body.innerHTML = `<p style="margin:0 0 10px;color:#AEB9DA">Tap a mood combo, blend up to 3 vibes, and pick tonight's reading commitment.</p>
             <div class="obv-chips" style="margin:0 0 10px">${combos.map(([lbl, vs]) => { const on = vs.length === curV.length && vs.every(x => curV.includes(x)); return `<button type="button" class="obv-chip${on ? ' on' : ''}" data-vc="${esc(vs.join(','))}">${esc(lbl)}</button>`; }).join('')}</div>
             <div class="obv-chips" style="margin:0 0 10px">${vibes.map(g => `<button type="button" class="obv-chip${curV.includes(g[0]) ? ' on' : ''}" data-vt="${esc(g[0])}" title="${esc(g[2])}"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${app.vcol(g[0])};margin-right:6px"></span>${esc(g[1])}</button>`).join('')}</div>
-            <div class="obv-chips" style="margin:0 0 12px"><button type="button" class="obv-chip${!curG ? ' on' : ''}" data-vg="">All genres</button>${Object.entries(app.GENRES || {}).map(([k, lbl]) => `<button type="button" class="obv-chip${curG === k ? ' on' : ''}" data-vg="${k}">${esc(lbl)}</button>`).join('')}</div>
+            <div class="obv-chips" style="margin:0 0 8px"><button type="button" class="obv-chip${!curG ? ' on' : ''}" data-vg="">All genres</button>${Object.entries(app.GENRES || {}).map(([k, lbl]) => `<button type="button" class="obv-chip${curG === k ? ' on' : ''}" data-vg="${k}">${esc(lbl)}</button>`).join('')}</div>
+            <div class="obv-chips" style="margin:0 0 12px">${[['', 'Any length'], ['quick', 'Quick <280p (~4h)'], ['mid', 'Weekend 280-460p'], ['epic', 'Epic 460p+']].map(([k, lbl]) => `<button type="button" class="obv-chip${curLen === k ? ' on' : ''}" data-vlen="${k}">${esc(lbl)}</button>`).join('')}</div>
             <div class="obv-res" style="margin-top:8px;padding-top:14px">
-              <div class="obv-grid">${matches.map(({ b, hits }) => `<div class="obv-bk" data-bid="${esc(b.id)}"><span class="cv-slot"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)} · ${esc((app.GENRES && app.GENRES[b.genre]) || 'Fiction')}</em><em style="color:#FFC857">${esc((hits.length ? hits : curV).slice(0, 2).map(v => (vmap[v] && vmap[v].name) || v).join(' · '))}</em><button type="button" data-seed="${esc(b.id)}">${app.S.books.includes(b.id) ? 'In DNA' : '+ Start from this'}</button></div></div>`).join('')}</div>
+              <div class="obv-grid">${matches.map(({ b, hits }) => `<div class="obv-bk" data-bid="${esc(b.id)}"><span class="cv-slot"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)} · ${esc((app.GENRES && app.GENRES[b.genre]) || 'Fiction')}${b.pg ? ' · ' + esc(estHours(b)) : ''}</em><em style="color:#FFC857">${esc((hits.length ? hits : curV).slice(0, 2).map(v => (vmap[v] && vmap[v].name) || v).join(' · '))}</em><button type="button" data-seed="${esc(b.id)}">${app.S.books.includes(b.id) ? 'In DNA' : '+ Start from this'}</button></div></div>`).join('')}</div>
               <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="obv-pri" id="obvFullVibes">Open Full Vibe Tuner &rarr;</button></div>
             </div>`;
           body.querySelectorAll('[data-vc]').forEach(b => { b.onclick = () => { curV = b.dataset.vc.split(',').filter(Boolean); renderVibeTab(); }; });
           body.querySelectorAll('[data-vt]').forEach(b => { b.onclick = () => { const v = b.dataset.vt; if (curV.includes(v)) curV = curV.filter(x => x !== v); else if (curV.length >= 3) curV = [...curV.slice(1), v]; else curV = [...curV, v]; renderVibeTab(); }; });
           body.querySelectorAll('[data-vg]').forEach(b => { b.onclick = () => { curG = b.dataset.vg; renderVibeTab(); }; });
+          body.querySelectorAll('[data-vlen]').forEach(b => { b.onclick = () => { curLen = b.dataset.vlen; renderVibeTab(); }; });
           body.querySelectorAll('.obv-bk').forEach(row => { const bk = app.byId[row.dataset.bid]; if (bk) { const c = app.cover(bk, 'div', true); c.onclick = () => { close(); app.openBook(bk); }; row.querySelector('.cv-slot').replaceWith(c); } });
           body.querySelectorAll('[data-seed]').forEach(btn => {
             btn.onclick = () => {
@@ -390,7 +407,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         };
         renderVibeTab();
       } else if (tab === 'blind') {
-        let curCombo = '', curG = '', seenDeals = new Set(), opened = new Set(), dealt = [];
+        let curCombo = '', curG = '', curLen = '', seenDeals = new Set(), opened = new Set(), dealt = [];
         const combos = app.VIBE_COMBOS || [], vmap = app.VIBE_MAP || {};
         const redactClue = bk => {
           const rawQ = (bk.says || []).find(s => s && s.k !== 'lost' && s.q && s.q.length > 28 && s.q.length < 185);
@@ -413,7 +430,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         const dealThree = () => {
           const w = app.weights ? app.weights() : {}, a = app.avg ? app.avg() : null;
           const wantV = curCombo ? curCombo.split(',').filter(Boolean) : [];
-          let pool = app.B.filter(b => !app.S.books.includes(b.id) && !app.S.q.includes(b.id) && !(app.S.nope || []).includes(b.id) && (!curG || b.genre === curG) && (!wantV.length || wantV.some(v => app.hasVibe(b, v))));
+          let pool = app.B.filter(b => !app.S.books.includes(b.id) && !app.S.q.includes(b.id) && !(app.S.nope || []).includes(b.id) && (!curG || b.genre === curG) && matchLen(b, curLen) && (!wantV.length || wantV.some(v => app.hasVibe(b, v))));
           if (pool.length > 6) {
             const fresh = pool.filter(b => !seenDeals.has(b.id));
             if (fresh.length >= 3) pool = fresh; else seenDeals.clear();
@@ -439,9 +456,11 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         const paintBlind = () => {
           const combosHtml = `<button type="button" class="obv-chip${!curCombo ? ' on' : ''}" data-bdc="">Any mood</button>` + combos.map(([lbl, vs]) => `<button type="button" class="obv-chip${curCombo === vs.join(',') ? ' on' : ''}" data-bdc="${esc(vs.join(','))}">${esc(lbl)}</button>`).join('');
           const genresHtml = `<button type="button" class="obv-chip${!curG ? ' on' : ''}" data-bdg="">All genres</button>` + Object.entries(app.GENRES || {}).map(([k, lbl]) => `<button type="button" class="obv-chip${curG === k ? ' on' : ''}" data-bdg="${k}">${esc(lbl)}</button>`).join('');
-          body.innerHTML = `<p style="margin:0 0 8px;color:#AEB9DA">No cover bias. No bestseller hype. Three sealed books matched to your Story DNA by genes and feel alone. Tap any specimen to unwrap it.</p>
+          const lensHtml = [['', 'Any length'], ['quick', 'Quick <280p'], ['mid', '280-460p'], ['epic', 'Epic 460p+']].map(([k, lbl]) => `<button type="button" class="obv-chip${curLen === k ? ' on' : ''}" data-bdl="${k}">${esc(lbl)}</button>`).join('');
+          body.innerHTML = `<p style="margin:0 0 8px;color:#AEB9DA">No cover bias. No bestseller hype. Three sealed books matched to your Story DNA by genes, length, and feel alone. Tap any specimen to unwrap it.</p>
             <div class="obv-chips" style="margin:0 0 8px">${combosHtml}</div>
-            <div class="obv-chips" style="margin:0 0 10px">${genresHtml}</div>
+            <div class="obv-chips" style="margin:0 0 8px">${genresHtml}</div>
+            <div class="obv-chips" style="margin:0 0 10px">${lensHtml}</div>
             <div class="bd-grid">${dealt.map((b, idx) => {
               const isOpen = opened.has(b.id), qOn = app.S.q.includes(b.id);
               const gPills = app.tagsOf(b).slice(0, 3).map(t => `<i style="--g:${app.gcol(t)}">${esc(app.tl(t))}</i>`).join('');
@@ -473,6 +492,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
             <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="obv-pri" id="bdRedeal">Deal 3 new mystery books</button></div>`;
           body.querySelectorAll('[data-bdc]').forEach(btn => { btn.onclick = () => { curCombo = btn.dataset.bdc; dealThree(); paintBlind(); }; });
           body.querySelectorAll('[data-bdg]').forEach(btn => { btn.onclick = () => { curG = btn.dataset.bdg; dealThree(); paintBlind(); }; });
+          body.querySelectorAll('[data-bdl]').forEach(btn => { btn.onclick = () => { curLen = btn.dataset.bdl; dealThree(); paintBlind(); }; });
           body.querySelectorAll('[data-bdunwrap]').forEach(btn => { btn.onclick = () => { opened.add(btn.dataset.bdunwrap); paintBlind(); }; });
           body.querySelectorAll('.bd-card.open').forEach(cardEl => {
             const bk = app.byId[cardEl.dataset.bid];
@@ -721,12 +741,20 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     const app = window.SDNA; if (!app) return;
     injectStyles();
     document.querySelectorAll('.obv-back,#cardpop,.lvl').forEach(e => e.remove());
-    let partner = incomingPartner || SPLICE_PRESETS[0];
+    const friendPool = (app.myFriends ? app.myFriends() : [])
+      .filter(f => f && (f.taste || []).length)
+      .map(f => ({ key: 'fr:' + (f.handle || f.id), name: f.name.split(' ')[0], handle: f.handle || '', cls: f.roleName || 'Friend', books: f.favs || [], genes: (f.taste || []).filter(t => app.TAGS[t]).slice(0, 6) }))
+      .filter(f => f.genes.length);
+    const presetPool = SPLICE_PRESETS.map((p, i) => ({ ...p, key: 'pre:' + i }));
+    const customPool = [];
+    let partners = incomingPartner
+      ? [{ ...incomingPartner, key: 'in:0' }]
+      : [friendPool[0] || presetPool[0]];
 
     const wrap = document.createElement('div'); wrap.className = 'obv-back';
-    wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Two-Reader DNA Splice">
+    wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Story DNA Splice & Book Club Blend">
       <i class="obv-grab" aria-hidden="true"></i>
-      <div class="obv-head"><div><p class="obv-kick">Multiplayer Story Blend</p><h2>Cross-Breed Story DNA</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
+      <div class="obv-head"><div><p class="obv-kick">2 to 6 Readers · Book Club Consensus</p><h2>Cross-Breed Story DNA</h2></div><button class="obv-x" type="button" aria-label="Close">&times;</button></div>
       <div id="spContent"></div>
     </div>`;
     document.body.appendChild(wrap);
@@ -734,52 +762,146 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('.obv-x')) close(); });
     wireSheetSwipe(wrap.querySelector('.obv-box'), close);
 
+    function allCandidates() {
+      const seen = new Set();
+      const out = [];
+      for (const p of [...(incomingPartner ? [{ ...incomingPartner, key: 'in:0' }] : []), ...customPool, ...friendPool, ...presetPool]) {
+        const k = p.handle ? 'h:' + p.handle.toLowerCase() : p.key;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push({ ...p, ukey: k });
+      }
+      return out;
+    }
+
     function paint() {
+      const cands = allCandidates();
+      partners = partners.map(p => ({ ...p, ukey: p.ukey || (p.handle ? 'h:' + p.handle.toLowerCase() : p.key) }));
+      const activeKeys = new Set(partners.map(p => p.ukey));
       const myG = app.topGenes().filter(e => e[1] >= 1).slice(0, 6).map(e => e[0]);
       const mineGenes = myG.length ? myG : ['literary', 'cyberpunk', 'weird_bio'];
       const meName = (app.S.me && app.S.me.name) || (app.S.user && app.S.user.name) || 'You';
-      const shared = mineGenes.filter(g => partner.genes.includes(g));
-      const union = [...new Set([...mineGenes, ...partner.genes])];
-      const pct = Math.min(98, Math.max(38, Math.round((shared.length / Math.max(1, Math.min(mineGenes.length, partner.genes.length))) * 62 + 34)));
-      const readBoth = new Set([...app.S.books, ...(partner.books || [])]);
+      const groupMembers = [{ name: meName, genes: mineGenes, books: app.S.books }, ...partners];
+      const N = groupMembers.length;
+      const geneFreq = new Map();
+      for (const m of groupMembers) {
+        for (const g of new Set(m.genes)) geneFreq.set(g, (geneFreq.get(g) || 0) + 1);
+      }
+      const rankedGroupGenes = [...geneFreq.entries()].sort((a, b) => b[1] - a[1]);
+      const shared = rankedGroupGenes.filter(([, cnt]) => cnt >= 2).map(([g]) => g);
+      const avgOverlap = partners.reduce((acc, p) => {
+        const sh = mineGenes.filter(g => p.genes.includes(g)).length;
+        return acc + (sh / Math.max(1, Math.min(mineGenes.length, p.genes.length)));
+      }, 0) / Math.max(1, partners.length);
+      const pct = Math.min(98, Math.max(38, Math.round(avgOverlap * 62 + 34)));
+      const readAny = new Set(groupMembers.flatMap(m => m.books || []));
 
-      // Bridge books: unread by BOTH readers, carrying genes from BOTH genomes!
-      const bridgeBooks = app.B.filter(b => !readBoth.has(b.id) && !(app.S.nope || []).includes(b.id))
+      // Consensus Bridge Books: unread by EVERY reader in the group, maximizing distinct members satisfied
+      const bridgeBooks = app.B.filter(b => !readAny.has(b.id) && !(app.S.nope || []).includes(b.id))
         .map(b => {
-          const hitA = mineGenes.filter(t => b.tags.includes(t));
-          const hitB = partner.genes.filter(t => b.tags.includes(t));
-          const both = (hitA.length ? 1 : 0) + (hitB.length ? 1 : 0);
-          return { b, hitA, hitB, sc: both * 25 + (hitA.length + hitB.length) * 8 + Math.log10(1 + (b.oln || 0)) };
+          let membersHit = 0, totHits = 0;
+          const perMember = groupMembers.map(m => {
+            const h = m.genes.filter(t => b.tags.includes(t));
+            if (h.length) membersHit++;
+            totHits += h.length;
+            return h[0];
+          }).filter(Boolean);
+          const uniqueBridgeGenes = [...new Set(perMember)];
+          return { b, membersHit, uniqueBridgeGenes, sc: membersHit * 32 + totHits * 8 + Math.log10(1 + (b.oln || 0)) };
         })
-        .filter(o => o.hitA.length && o.hitB.length)
+        .filter(o => o.membersHit >= Math.min(N, 2))
         .sort((a, c) => c.sc - a.sc)
         .slice(0, 3);
 
-      const colA = app.gcol(mineGenes[0], 68), colB = app.gcol(partner.genes[0], 68);
-      const myUrl = `https://yourstorydna.com/?splice=${encodeURIComponent(encodeMySplice(app))}`;
+      const colA = app.gcol(mineGenes[0], 68), colB = app.gcol((partners[0] && partners[0].genes[0]) || 'deep_time', 68);
+      const myUrl = app.isCloudUser && app.isCloudUser()
+        ? `https://yourstorydna.com/u/${encodeURIComponent(app.S.user.handle)}`
+        : `https://yourstorydna.com/?splice=${encodeURIComponent(encodeMySplice(app))}`;
+      const groupTitle = N === 2
+        ? `${meName} × ${partners[0].name}`
+        : `${meName} + ${partners.map(p => p.name).join(' + ')}`;
 
       const host = wrap.querySelector('#spContent');
       host.innerHTML = `
-        <div class="obv-chips" style="margin:0 0 14px;align-items:center">
-          <span style="font-size:13px;color:#AEB9DA;flex:none">Compare with:</span>
-          ${SPLICE_PRESETS.map((p, idx) => `<button type="button" class="obv-chip" data-sp="${idx}" style="${partner.name === p.name ? 'border-color:#5CE1FF;color:#fff;background:#5CE1FF22' : ''}">${esc(p.name)} (${esc(p.cls)})</button>`).join('')}
-          <button type="button" class="obv-pri" id="spShareBtn" style="margin-left:auto;height:38px;width:auto;padding:0 14px;font-size:12px;flex:none">Copy My Splice Link</button>
+        <p style="margin:0 0 8px;font-size:13px;color:#AEB9DA">Tap 1 reader for a 1-on-1 Splice, or toggle up to 5 friends/handles to find a <b>Book Club Consensus Pick</b> nobody has read.</p>
+        <div class="obv-chips" style="margin:0 0 10px;align-items:center">
+          ${cands.map((p, idx) => {
+            const on = activeKeys.has(p.ukey);
+            return `<button type="button" class="obv-chip${on ? ' on' : ''}" data-spidx="${idx}">${on ? '&#10003; ' : '+ '}${esc(p.name)}${p.handle ? ' (@' + esc(p.handle) + ')' : ' · ' + esc(p.cls)}</button>`;
+          }).join('')}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center">
+          <input id="spHandleInp" type="text" maxlength="28" placeholder="Add reader by @handle (e.g. @barry)" aria-label="Add reader by handle" style="flex:1 1 190px;height:38px;border-radius:10px;border:1px solid #ffffff26;background:#040610;color:#fff;padding:0 12px;font:600 13.5px Manrope,sans-serif;outline:none">
+          <button type="button" class="obv-chip" id="spAddHandle" style="height:38px">+ Add @handle</button>
+          <button type="button" class="obv-pri" id="spShareBtn" style="height:38px;width:auto;padding:0 14px;font-size:12px;flex:none">Copy My Splice Link</button>
         </div>
         <div class="sp-stage">
           <canvas id="spHelix" aria-hidden="true"></canvas>
           <div>
-            <p class="obv-kick" style="color:#7CE6B8">${pct}% Genetic Resonance</p>
-            <h3 style="font:800 22px/1.15 Unbounded,sans-serif;margin:6px 0;color:#fff">${esc(meName)} &times; ${esc(partner.name)}</h3>
-            <p style="margin:0 0 10px;font-size:14px;color:#cfd7f2">${shared.length ? `You share <b>${esc(shared.map(t => app.tl(t)).join(', '))}</b>.` : `Complementary strands: your <b>${esc(app.tl(mineGenes[0]))}</b> meets ${esc(partner.name)}'s <b>${esc(app.tl(partner.genes[0]))}</b>.`}</p>
-            <div style="display:flex;flex-wrap:wrap;gap:6px">${union.slice(0, 6).map(t => `<span style="font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid ${app.gcol(t)};color:#fff">${esc(app.tl(t))}</span>`).join('')}</div>
+            <p class="obv-kick" style="color:#7CE6B8">${pct}% ${N > 2 ? `Book Club Harmony (${N} Readers)` : 'Genetic Resonance'}</p>
+            <h3 style="font:800 clamp(18px,2.2vw,22px)/1.18 Unbounded,sans-serif;margin:6px 0;color:#fff">${esc(groupTitle)}</h3>
+            <p style="margin:0 0 10px;font-size:14px;color:#cfd7f2">${shared.length ? `Shared group genes: <b>${esc(shared.slice(0, 4).map(t => app.tl(t)).join(', '))}</b>.` : `Complementary strands blending <b>${esc(rankedGroupGenes.slice(0, 3).map(([t]) => app.tl(t)).join(', '))}</b>.`}</p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">${rankedGroupGenes.slice(0, 6).map(([t, cnt]) => `<span style="font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid ${app.gcol(t)};color:#fff">${esc(app.tl(t))}${N > 2 ? ` · ${cnt}/${N}` : ''}</span>`).join('')}</div>
           </div>
         </div>
-        <p class="obv-kick" style="margin-bottom:10px">3 Bridge Books Neither of You Has Read</p>
-        <div class="obv-grid">${bridgeBooks.map(({ b, hitA, hitB }) => `<div class="obv-bk" data-bid="${esc(b.id)}"><span class="cv-slot"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)}</em><em style="color:#7CE6B8">${esc(app.tl(hitA[0]))} + ${esc(app.tl(hitB[0]))}</em><button type="button" data-qadd="${esc(b.id)}">${app.S.q.includes(b.id) ? 'In queue' : '+ Queue together'}</button></div></div>`).join('')}</div>
+        <p class="obv-kick" style="margin-bottom:10px">3 Consensus Books ${N > 2 ? `None of You (${N} Readers) Has Read` : 'Neither of You Has Read'}</p>
+        <div class="obv-grid">${bridgeBooks.map(({ b, membersHit, uniqueBridgeGenes }) => `<div class="obv-bk" data-bid="${esc(b.id)}"><span class="cv-slot"></span><div><b>${esc(b.t)}</b><em>${esc(b.a)}${b.pg ? ' · ' + esc(estHours(b)) : ''}</em><em style="color:#7CE6B8">${N > 2 ? `Fits ${membersHit}/${N} readers · ` : ''}${esc(uniqueBridgeGenes.slice(0, 2).map(t => app.tl(t)).join(' + '))}</em><button type="button" data-qadd="${esc(b.id)}">${app.S.q.includes(b.id) ? 'In queue' : '+ Queue together'}</button></div></div>`).join('')}</div>
       `;
       drawSpliceHelix(host.querySelector('#spHelix'), colA, colB);
-      host.querySelectorAll('[data-sp]').forEach(b => { b.onclick = () => { partner = SPLICE_PRESETS[+b.dataset.sp]; paint(); }; });
-      host.querySelector('#spShareBtn').onclick = () => app.copy(myUrl, 'Your DNA Splice link is copied. Send it to a friend to cross-breed your shelves!');
+      host.querySelectorAll('[data-spidx]').forEach(b => {
+        b.onclick = () => {
+          const picked = cands[+b.dataset.spidx];
+          if (!picked) return;
+          const exists = partners.some(p => p.ukey === picked.ukey);
+          if (exists) {
+            if (partners.length === 1) return app.toast('Keep at least one friend or reader selected to splice.');
+            partners = partners.filter(p => p.ukey !== picked.ukey);
+          } else {
+            if (partners.length >= 5) return app.toast('Up to 6 readers (you + 5 friends) can splice at once.');
+            partners = [...partners, picked];
+          }
+          paint();
+        };
+      });
+      const addByHandle = async () => {
+        const inp = host.querySelector('#spHandleInp');
+        const h = (inp ? inp.value : '').trim().replace(/^@/, '').toLowerCase();
+        if (!h) return;
+        if (app.isCloudUser && app.isCloudUser() && app.S.user.handle.toLowerCase() === h) return app.toast('Your own Story DNA is already in the blend!');
+        const btn = host.querySelector('#spAddHandle');
+        if (btn) { btn.disabled = true; btn.textContent = 'Loading...'; }
+        try {
+          const r = await fetch(`/api/passport/${encodeURIComponent(h)}`, { credentials: 'same-origin' });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j || !j.passport) {
+            app.toast(`No public passport found for @${h}.`);
+            if (btn) { btn.disabled = false; btn.textContent = '+ Add @handle'; }
+            return;
+          }
+          const p = j.passport;
+          const item = {
+            key: 'h:' + p.handle.toLowerCase(),
+            ukey: 'h:' + p.handle.toLowerCase(),
+            handle: p.handle,
+            name: (p.name || p.handle).split(' ')[0],
+            cls: p.title || 'Reader',
+            books: (p.books || []).map(x => x.id),
+            genes: ((p.topGenes || []).filter(t => app.TAGS[t]).slice(0, 6)),
+          };
+          if (!item.genes.length) item.genes = ['literary', 'space_opera'];
+          if (!customPool.some(c => c.ukey === item.ukey)) customPool.unshift(item);
+          if (!partners.some(c => c.ukey === item.ukey)) {
+            partners = partners.length >= 5 ? [...partners.slice(1), item] : [...partners, item];
+          }
+          paint();
+        } catch {
+          app.toast('Could not load that @handle right now.');
+          if (btn) { btn.disabled = false; btn.textContent = '+ Add @handle'; }
+        }
+      };
+      host.querySelector('#spAddHandle').onclick = addByHandle;
+      host.querySelector('#spHandleInp').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); addByHandle(); } });
+      host.querySelector('#spShareBtn').onclick = () => app.copy(myUrl, 'Your Story DNA link is copied. Send it to your book club or friend!');
       host.querySelectorAll('.obv-bk').forEach(row => {
         const bk = app.byId[row.dataset.bid];
         if (bk) { const c = app.cover(bk, 'div'); c.onclick = () => { close(); app.openBook(bk); }; row.querySelector('.cv-slot').replaceWith(c); }
@@ -877,6 +999,203 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     };
     im.onload = () => show(im); im.onerror = () => show(null);
     im.src = app.cdArt(app.S.me, c.stage || 1);
+    return true;
+  }
+
+  // ---------- 1080x1350 "Story DNA Wrapped" 5-Axis Radar Poster PNG Export ----------
+  function drawRadarPoster(cv, app) {
+    const W = cv.width = 1080, H = cv.height = 1350, x = cv.getContext('2d');
+    const F = (w, s, fam = 'Manrope, system-ui, sans-serif') => `${w} ${s}px ${fam}`;
+    const gList = app.topGenes().filter(e => e[1] >= 1);
+    const topHue = gList[0] ? app.ghue(gList[0][0]) : 192;
+    const secHue = gList[1] ? app.ghue(gList[1][0]) : 316;
+    const a = app.avg() || [3, 3, 3, 3, 3];
+    const c = app.cdModel ? app.cdModel() : { lv: 1, title: 'Voyager' };
+    const who = (app.S.user && app.S.user.name) || (app.S.me && app.S.me.name) || 'Reader';
+    const handle = app.isCloudUser && app.isCloudUser() ? '@' + app.S.user.handle : '';
+    const rClass = app.klass ? app.klass().toUpperCase() : 'VOYAGER';
+
+    x.fillStyle = '#040613'; x.fillRect(0, 0, W, H);
+    const g1 = x.createRadialGradient(W * 0.25, 220, 40, W * 0.25, 220, 620);
+    g1.addColorStop(0, `hsl(${topHue} 92% 52% / 0.28)`); g1.addColorStop(1, '#04061300');
+    x.fillStyle = g1; x.fillRect(0, 0, W, H);
+    const g2 = x.createRadialGradient(W * 0.8, H * 0.72, 40, W * 0.8, H * 0.72, 640);
+    g2.addColorStop(0, `hsl(${secHue} 92% 54% / 0.24)`); g2.addColorStop(1, '#04061300');
+    x.fillStyle = g2; x.fillRect(0, 0, W, H);
+
+    x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 3;
+    x.beginPath(); x.roundRect ? x.roundRect(44, 44, W - 88, H - 88, 36) : x.rect(44, 44, W - 88, H - 88); x.stroke();
+
+    // Header
+    x.textAlign = 'left';
+    x.fillStyle = '#5CE1FF'; x.font = F(800, 20);
+    x.fillText('STORY DNA WRAPPED' + (handle ? '  ·  ' + handle.toUpperCase() : ''), 92, 118);
+    x.fillStyle = '#FFFFFF'; x.font = F(900, 56, 'Unbounded, sans-serif');
+    x.fillText(String(who).slice(0, 20), 92, 186);
+    x.fillStyle = '#FF66C4'; x.font = F(800, 26, 'Unbounded, sans-serif');
+    x.fillText(`READER CLASS · ${rClass}`, 92, 230);
+
+    // LV badge top-right
+    x.fillStyle = '#080D24'; x.strokeStyle = '#5CE1FF'; x.lineWidth = 3;
+    x.beginPath(); x.roundRect ? x.roundRect(W - 236, 92, 144, 112, 24) : x.rect(W - 236, 92, 144, 112); x.fill(); x.stroke();
+    x.textAlign = 'center';
+    x.fillStyle = '#5CE1FF'; x.font = F(800, 18); x.fillText('LEVEL', W - 164, 130);
+    x.fillStyle = '#FFFFFF'; x.font = F(900, 48, 'Unbounded, sans-serif'); x.fillText(String(c.lv || 1), W - 164, 184);
+
+    // 5-Axis Radar Chart Box (left column) + 4 Telemetry KPI cards (right column)
+    const cx = 310, cy = 472, R = 152;
+    const labels = ['Action', 'Weird', 'Depth', 'Pace', 'Scale'];
+    const pt = (i, r) => {
+      const ang = -Math.PI / 2 + i * 2 * Math.PI / 5;
+      return [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r];
+    };
+    [0.33, 0.66, 1].forEach(f => {
+      x.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const [px, py] = pt(i, R * f);
+        i === 0 ? x.moveTo(px, py) : x.lineTo(px, py);
+      }
+      x.closePath();
+      x.strokeStyle = f === 1 ? 'rgba(175,198,255,0.36)' : 'rgba(175,198,255,0.16)';
+      x.lineWidth = 2; x.stroke();
+    });
+    for (let i = 0; i < 5; i++) {
+      const [px, py] = pt(i, R);
+      x.beginPath(); x.moveTo(cx, cy); x.lineTo(px, py);
+      x.strokeStyle = 'rgba(175,198,255,0.18)'; x.lineWidth = 1.8; x.stroke();
+    }
+    const polyGrad = x.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    polyGrad.addColorStop(0, 'rgba(92,225,255,0.38)');
+    polyGrad.addColorStop(1, 'rgba(255,79,216,0.32)');
+    x.beginPath();
+    const vPts = [0, 1, 2, 3, 4].map(i => pt(i, R * Math.max(0.18, Math.min(1, a[i] / 5))));
+    vPts.forEach(([px, py], i) => (i === 0 ? x.moveTo(px, py) : x.lineTo(px, py)));
+    x.closePath();
+    x.fillStyle = polyGrad; x.fill();
+    x.strokeStyle = '#5CE1FF'; x.lineWidth = 4; x.stroke();
+    vPts.forEach(([px, py]) => {
+      x.beginPath(); x.arc(px, py, 7.5, 0, 7);
+      x.fillStyle = '#5CE1FF'; x.fill();
+      x.strokeStyle = '#040613'; x.lineWidth = 3; x.stroke();
+    });
+    const lblAnchors = [[cx, cy - R - 26, 'center'], [cx + R + 22, cy - 36, 'left'], [cx + R * 0.66 + 18, cy + R * 0.94 + 26, 'left'], [cx - R * 0.66 - 18, cy + R * 0.94 + 26, 'right'], [cx - R - 22, cy - 36, 'right']];
+    lblAnchors.forEach(([lx, ly, align], i) => {
+      x.textAlign = align;
+      x.fillStyle = '#E4ECFF'; x.font = F(800, 22);
+      x.fillText(`${labels[i]} ${a[i].toFixed(1)}`, lx, ly);
+    });
+
+    // Right column KPI cards (2x2 grid)
+    const totPages = app.S.books.reduce((s, id) => s + ((app.byId[id] && app.byId[id].pg) || 340), 0);
+    const genresHit = [...new Set(app.S.books.map(id => app.byId[id] && app.byId[id].genre).filter(Boolean))].length;
+    const lovedCnt = Object.keys(app.S.love || {}).filter(k => app.S.love[k]).length;
+    const kpis = [
+      [String(app.S.books.length), app.S.books.length === 1 ? 'BOOK IN DNA' : 'BOOKS IN DNA'],
+      ['~' + totPages.toLocaleString(), 'PAGES ABSORBED'],
+      [`${genresHit} / 6`, 'GENRES EXPLORED'],
+      [String(lovedCnt), 'LOVED GENES'],
+    ];
+    kpis.forEach(([big, sub], idx) => {
+      const col = idx % 2, row = Math.floor(idx / 2);
+      const kx = 610 + col * 196, ky = 306 + row * 156, kw = 180, kh = 138;
+      x.fillStyle = 'rgba(255,255,255,0.05)'; x.strokeStyle = 'rgba(255,255,255,0.14)'; x.lineWidth = 2;
+      x.beginPath(); x.roundRect ? x.roundRect(kx, ky, kw, kh, 20) : x.rect(kx, ky, kw, kh); x.fill(); x.stroke();
+      x.textAlign = 'left';
+      x.fillStyle = '#5CE1FF'; x.font = F(900, big.length > 6 ? 28 : 36, 'Unbounded, sans-serif');
+      x.fillText(big, kx + 20, ky + 66);
+      x.fillStyle = '#AEB9DA'; x.font = F(800, 14.5);
+      x.fillText(sub, kx + 20, ky + 104);
+    });
+
+    // Dominant Story Genes Bars
+    x.textAlign = 'left';
+    x.fillStyle = '#AEB9DA'; x.font = F(800, 19);
+    x.fillText('DOMINANT STORY GENES', 92, 736);
+    const maxW = gList.length ? gList[0][1] : 1;
+    const showGenes = (gList.length ? gList : [['first_contact', 3], ['deep_time', 2.4], ['cyberpunk', 2]]).slice(0, 5);
+    showGenes.forEach(([slug, val], idx) => {
+      const gy = 782 + idx * 62;
+      const col = app.gcol(slug, 66);
+      x.fillStyle = col;
+      x.beginPath(); x.arc(106, gy - 8, 10, 0, 7); x.fill();
+      x.fillStyle = '#FFFFFF'; x.font = F(800, 26);
+      x.fillText(app.tl(slug), 132, gy);
+      const barX = 500, barW = 480, fillW = Math.max(48, Math.round(barW * Math.min(1, val / maxW)));
+      x.fillStyle = 'rgba(255,255,255,0.11)';
+      x.beginPath(); x.roundRect ? x.roundRect(barX, gy - 20, barW, 18, 9) : x.rect(barX, gy - 20, barW, 18); x.fill();
+      x.fillStyle = col;
+      x.beginPath(); x.roundRect ? x.roundRect(barX, gy - 20, fillW, 18, 9) : x.rect(barX, gy - 20, fillW, 18); x.fill();
+    });
+
+    // Signature Books Strip
+    const sigTitles = app.S.books.slice(0, 4).map(id => app.byId[id] && app.byId[id].t).filter(Boolean);
+    if (sigTitles.length) {
+      x.fillStyle = '#AEB9DA'; x.font = F(800, 17);
+      x.fillText('SIGNATURE SHELF', 92, 1126);
+      let sTxt = sigTitles.join('  ·  '), sFs = 24;
+      x.font = F(700, sFs);
+      while (sFs > 16 && x.measureText(sTxt).width > W - 184) { sFs -= 1; x.font = F(700, sFs); }
+      if (x.measureText(sTxt).width > W - 184) sTxt = sTxt.slice(0, 72).trimEnd() + '...';
+      x.fillStyle = '#DCE5FF'; x.fillText(sTxt, 92, 1164);
+    }
+
+    // Footer
+    x.strokeStyle = 'rgba(255,255,255,0.12)'; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(92, 1216); x.lineTo(W - 92, 1216); x.stroke();
+    x.textAlign = 'left'; x.fillStyle = '#FFFFFF'; x.font = F(900, 28, 'Unbounded, sans-serif');
+    x.fillText('THE LIBRARY', 92, 1266);
+    x.textAlign = 'right'; x.fillStyle = '#5CE1FF'; x.font = F(700, 23);
+    x.fillText(handle ? `yourstorydna.com/u/${app.S.user.handle}` : 'yourstorydna.com', W - 92, 1266);
+  }
+
+  function openRadarPosterModal(app) {
+    if (!app || !app.S.books.length) {
+      if (app && app.toast) app.toast('Add at least one book to your Story DNA first to generate your Radar Poster.');
+      return false;
+    }
+    const shareUrl = app.isCloudUser && app.isCloudUser()
+      ? `https://yourstorydna.com/u/${encodeURIComponent(app.S.user.handle)}`
+      : `https://yourstorydna.com/?splice=${encodeURIComponent(encodeMySplice(app))}`;
+    const who = (app.S.user && '@' + app.S.user.handle) || (app.S.me && app.S.me.name) || 'My';
+    const rClass = app.klass ? app.klass() : 'Voyager';
+    const text = `${who} Story DNA Wrapped on The Library (${rClass}). Compare shelves & splice our Story DNA: ${shareUrl}`;
+    const last = document.activeElement;
+    document.querySelectorAll('#shr').forEach(e => e.remove());
+    const el = document.createElement('div');
+    el.id = 'shr'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Story DNA Wrapped Radar Poster');
+    el.innerHTML = `<div class="shw"><canvas role="img" aria-label="Story DNA Wrapped 5-Axis Radar Poster"></canvas></div>
+<div class="shb"><p><b>Story DNA Wrapped · ${esc(rClass)}</b> 1080×1350 social poster ready to save or share.</p><div><button class="go" data-s="share">Share poster</button><button class="glass" data-s="save">Save PNG</button><button class="glass" data-s="text">Copy link</button><button class="glass" data-s="x">Close</button></div></div>`;
+    document.body.append(el);
+    const cv = el.querySelector('canvas');
+    drawRadarPoster(cv, app);
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 200); if (last && last.focus) last.focus({ preventScroll: true }); };
+    const blob = () => new Promise(r => cv.toBlob(r, 'image/png'));
+    const fname = `story-dna-wrapped-${app.isCloudUser && app.isCloudUser() ? app.S.user.handle : 'reader'}.png`;
+    const save = async () => {
+      const b = await blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = fname;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      app.toast('Saved your 1080x1350 Story DNA Wrapped poster.');
+    };
+    el.addEventListener('click', async ev => {
+      const s = ev.target.closest('[data-s]');
+      if (!s) { if (ev.target === el) close(); return; }
+      const k = s.dataset.s;
+      if (k === 'x') return close();
+      if (k === 'text') return app.copy(text, 'Your Story DNA Wrapped link is copied.');
+      if (k === 'save') return save();
+      try {
+        const b = await blob(), f = new File([b], fname, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], text });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]);
+        app.toast('Radar poster copied to clipboard.');
+      } catch (err) { if (err && err.name === 'AbortError') return; save(); }
+    });
     return true;
   }
 
@@ -1088,6 +1407,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     if (!handle) return;
     injectStyles();
     document.querySelectorAll('.obv-back,#cardpop,.lvl').forEach(e => e.remove());
+    const obClose = document.querySelector('.ob-x,.lo-x'); if (obClose) obClose.click();
 
     const wrap = document.createElement('div'); wrap.className = 'obv-back';
     wrap.innerHTML = `<div class="obv-box" role="dialog" aria-modal="true" aria-label="Story DNA Passport">
@@ -1142,7 +1462,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
         <div class="pp-acts">
           ${!isSelf ? `<button type="button" class="pri" id="ppSpliceBtn">Splice Our Story DNA</button>` : `<button type="button" class="pri" id="ppShareBtn">Copy My Passport Link</button>`}
           ${!isSelf ? `<button type="button" class="${alreadyFriend ? 'ok' : ''}" id="ppFriendBtn">${alreadyFriend ? 'Friends on The Library' : `+ Add @${esc(p.handle)} as Friend`}</button>` : `<button type="button" id="ppEditBtn">Edit @handle &amp; Profile</button>`}
-          ${!isSelf ? `<button type="button" id="ppShareBtn">Copy Link</button>` : ''}
+          ${!isSelf ? `<button type="button" id="ppShareBtn">Copy Link</button>` : (app.S.books.length ? `<button type="button" id="ppRadarBtn">Story DNA Poster</button>` : '')}
         </div>
         ${readingNow.length ? `<p class="obv-kick" style="margin:0 0 8px;color:#7CE6B8">Currently Reading (${readingNow.length})</p><div class="obv-grid" style="margin-bottom:16px">${readingNow.slice(0, 4).map(b => `<div class="obv-bk pp-now" data-ppbid="${esc(b.id)}"><span class="cv-slot"></span><div><b>${esc(b.t)}</b><em>${esc(b.a || '')}</em>${b.note ? `<em style="color:#9FF5CE;font-style:italic">"${esc(b.note)}"</em>` : ''}</div></div>`).join('')}</div>` : ''}
         <p class="obv-kick" style="margin:0 0 8px">Dominant Story Genes</p>
@@ -1183,6 +1503,8 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       if (shBtn) shBtn.onclick = () => app.copy(passportUrl, `Copied ${passportUrl}`);
       const edBtn = body.querySelector('#ppEditBtn');
       if (edBtn) edBtn.onclick = () => { close(); openAuthModal('account'); };
+      const rdBtn = body.querySelector('#ppRadarBtn');
+      if (rdBtn) rdBtn.onclick = () => { close(); openRadarPosterModal(app); };
       const frBtn = body.querySelector('#ppFriendBtn');
       if (frBtn && !alreadyFriend) {
         frBtn.onclick = async () => {
@@ -1335,6 +1657,7 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       else if (act === 'splice') { e.preventDefault(); e.stopPropagation(); openSpliceModal(); }
       else if (act === 'google') { e.preventDefault(); e.stopImmediatePropagation(); openAuthModal('signin'); }
       else if (act === 'account') { e.preventDefault(); e.stopImmediatePropagation(); openAuthModal('account'); }
+      else if (act === 'radarpic') { e.preventDefault(); e.stopImmediatePropagation(); openRadarPosterModal(app); }
       else if (act === 'friends' && app.isCloudUser()) { searchReaders(''); }
       else if (act === 'sharehero' && app.S.me) { e.preventDefault(); e.stopImmediatePropagation(); openHeroPosterModal(app); }
     }, true);
@@ -1371,12 +1694,16 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
       }, { passive: true });
     }
 
-    // 5. Handle incoming /u/<handle>, ?u=<handle>, ?splice=, ?book=, ?gene= viral URLs
+    // 5. Handle incoming /u/<handle>, /book/<id>, /gene/<slug>, ?u=, ?splice=, ?book=, ?gene= viral URLs
     try {
       const p = new URLSearchParams(location.search);
       const uMatch = location.pathname.match(/^\/u\/([^/?#]+)/);
+      const bMatch = location.pathname.match(/^\/book\/([a-z0-9-]{2,180})\/?$/);
+      const gMatch = location.pathname.match(/^\/gene\/([a-z0-9_]{2,80})\/?$/);
       const uHandle = (uMatch && decodeURIComponent(uMatch[1])) || p.get('u');
-      const sp = p.get('splice'), bk = p.get('book'), gn = p.get('gene');
+      const sp = p.get('splice');
+      const bk = (bMatch && decodeURIComponent(bMatch[1])) || p.get('book');
+      const gn = (gMatch && decodeURIComponent(gMatch[1])) || p.get('gene');
       if (uHandle) {
         setTimeout(() => openPassportModal(uHandle), 220);
       } else if (sp) {
@@ -1395,6 +1722,6 @@ body.card-open #sdna-lib .lb-fab,body.panel-open #sdna-lib .lb-fab,body.ik-on #s
     } catch {}
   }
 
-  window.Observatory = { openOmnibox, openSpliceModal, openBlindDate: () => openOmnibox('blind'), openAuthModal, openPassportModal, searchReaders };
+  window.Observatory = { openOmnibox, openSpliceModal, openRadarPosterModal, openBlindDate: () => openOmnibox('blind'), openAuthModal, openPassportModal, searchReaders };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

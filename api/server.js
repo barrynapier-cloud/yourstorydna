@@ -4,7 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
-import { chat, librarianInfo, GENE, findCatalogMatch, rankByGenes, matchExtractedSpines, refresh as refreshLibrary } from './chat.js';
+import { LIB, chat, librarianInfo, GENE, findCatalogMatch, rankByGenes, matchExtractedSpines, refresh as refreshLibrary } from './chat.js';
 import { renderOgPng, injectShareMeta } from './og.js';
 import { handleReaderRoutes, getPassportByHandle } from './auth.js';
 
@@ -429,6 +429,71 @@ async function resolvePublisherCover(title, author = '') {
   return null;
 }
 
+const META_MEM = new Map();
+function cleanPublisherSynopsis(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  let s = raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
+    .replace(/\s*\u2014\s*/g, ', ')
+    .replace(/\s*\u2013\s*/g, '-');
+  const paras = s.split(/\n+/).map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // Drop short promotional shout-out lines at top (e.g. "A New York Times Bestseller!")
+  while (paras.length > 1 && paras[0].length < 95 && /bestseller|award|prize|winner|edition|soon to be|now a major/i.test(paras[0])) {
+    paras.shift();
+  }
+  s = paras.join(' ').replace(/\s+/g, ' ').trim();
+  if (s.length < 40) return '';
+  if (s.length <= 420) return s;
+  const cut = s.slice(0, 420);
+  const sent = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+  return sent >= 140 ? cut.slice(0, sent + 1).trim() : cut.replace(/\s+\S*$/, '').trim() + '...';
+}
+
+async function resolveBookMeta(bookId, qTitle = '', qAuthor = '') {
+  const key = String(bookId || (qTitle + '|' + qAuthor)).toLowerCase().slice(0, 180);
+  if (META_MEM.has(key)) return META_MEM.get(key);
+  if (META_MEM.size >= 4000) META_MEM.delete(META_MEM.keys().next().value);
+  const libBook = LIB.books.find(x => x.id === bookId);
+  const title = (libBook && libBook.t) || String(qTitle || '').trim();
+  const author = (libBook && libBook.a) || String(qAuthor || '').trim();
+  if (libBook && libBook.d && libBook.d.length >= 40) {
+    const out = { about: cleanPublisherSynopsis(libBook.d) || libBook.d.replace(/\s*\u2014\s*/g, ', '), pg: libBook.pg || null };
+    META_MEM.set(key, out);
+    return out;
+  }
+  const cleanT = String(title || '').split(':')[0].trim().slice(0, 120);
+  const cleanA = String(author || '').split(/\band\b|,/i)[0].trim().slice(0, 80);
+  if (cleanT.length < 2) return { about: '', pg: (libBook && libBook.pg) || null };
+  const normAlnum = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+  const nt = normAlnum(cleanT);
+  const al = normAlnum(cleanA.split(/\s+/).pop() || '');
+  let about = '';
+  try {
+    const q = encodeURIComponent((cleanT + ' ' + cleanA).trim());
+    const r = await fetch(`https://itunes.apple.com/search?media=ebook&limit=5&term=${q}`, {
+      headers: { 'user-agent': 'StoryDNA/1.0' },
+      signal: AbortSignal.timeout(5500),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      for (const it of (j.results || [])) {
+        const rt = normAlnum(it.trackName || it.collectionName || '');
+        const ra = normAlnum(it.artistName || '');
+        if (it.description && nt && (rt.includes(nt) || nt.includes(rt)) && (!al || ra.includes(al))) {
+          about = cleanPublisherSynopsis(it.description);
+          if (about) break;
+        }
+      }
+    }
+  } catch {}
+  const out = { about, pg: (libBook && libBook.pg) || null };
+  META_MEM.set(key, out);
+  return out;
+}
+
 // ---------- public routes ----------
 async function sample(req, res, ip) {
   if (!checkSameOrigin(req)) return send(res, 403, { error: 'forbidden' });
@@ -793,19 +858,51 @@ function loadSiteHtml() {
   return '';
 }
 
+let cachedSitemapXml = '';
+function buildSitemapXml() {
+  if (cachedSitemapXml) return cachedSitemapXml;
+  const urls = ['https://yourstorydna.com/'];
+  for (const t of Object.keys(HEADLINE_TAGS)) {
+    urls.push(`https://yourstorydna.com/gene/${encodeURIComponent(t)}`);
+  }
+  for (const b of LIB.books) {
+    if (b && b.id && /^[a-z0-9-]{2,180}$/.test(b.id)) {
+      urls.push(`https://yourstorydna.com/book/${encodeURIComponent(b.id)}`);
+    }
+  }
+  cachedSitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    urls.map(u => `  <url><loc>${u}</loc></url>`).join('\n') +
+    `\n</urlset>\n`;
+  return cachedSitemapXml;
+}
+
 const server = http.createServer(async (req, res) => {
   const ip = clientIp(req);
   let parsedUrl;
   try { parsedUrl = new URL(req.url || '/', 'http://x'); } catch { return send(res, 400, { error: 'bad url' }); }
   const path = parsedUrl.pathname;
   try {
+    if (path === '/sitemap.xml' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const xml = buildSitemapXml();
+      res.writeHead(200, {
+        'content-type': 'application/xml; charset=utf-8',
+        'cache-control': 'public, max-age=3600',
+        'x-content-type-options': 'nosniff',
+      });
+      return res.end(req.method === 'HEAD' ? undefined : xml);
+    }
     const um = path.match(/^\/u\/([a-zA-Z0-9_-]{2,26})\/?$/);
-    if ((path === '/' || um) && (req.method === 'GET' || req.method === 'HEAD')) {
+    const bm = path.match(/^\/book\/([a-z0-9-]{2,180})\/?$/);
+    const gm = path.match(/^\/gene\/([a-z0-9_]{2,80})\/?$/);
+    if ((path === '/' || um || bm || gm) && (req.method === 'GET' || req.method === 'HEAD')) {
       const html = loadSiteHtml();
       if (!html) return send(res, 404, { error: 'not found' });
-      const uHandle = um ? um[1] : (parsedUrl.searchParams.get('u') || '');
+      const sp = new URLSearchParams(parsedUrl.searchParams);
+      if (bm && !sp.get('book')) sp.set('book', bm[1]);
+      if (gm && !sp.get('gene')) sp.set('gene', gm[1]);
+      const uHandle = um ? um[1] : (sp.get('u') || '');
       const passport = uHandle && db && (await ensure()) ? await getPassportByHandle(db, uHandle, TAG_SET) : null;
-      const outHtml = injectShareMeta(html, parsedUrl.searchParams, 'https://yourstorydna.com', passport);
+      const outHtml = injectShareMeta(html, sp, 'https://yourstorydna.com', passport);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-cache',
@@ -844,12 +941,18 @@ const server = http.createServer(async (req, res) => {
     if (path === '/api/health' && req.method === 'GET') {
       return send(res, 200, { ok: true, service: 'yourstorydna-api', model: !!(await secret('anthropic')).value, research: !!(await secret('perplexity')).value, db: !!db, librarian: librarianInfo() });
     }
+    const bmm = path.match(/^\/api\/book-meta\/([a-z0-9-]{2,180})$/);
+    if (bmm && req.method === 'GET') {
+      if (limited(ip, 'bmeta', 400)) return send(res, 429, { error: 'rate' });
+      const meta = await resolveBookMeta(bmm[1], parsedUrl.searchParams.get('t') || '', parsedUrl.searchParams.get('a') || '');
+      return send(res, 200, { id: bmm[1], ...meta });
+    }
     if (path === '/api/sample' && req.method === 'POST') return await sample(req, res, ip);
     if (path === '/api/research' && req.method === 'POST') return await research(req, res, ip);
     if (path === '/api/media-dna' && req.method === 'POST') return await mediaDna(req, res, ip);
     if (path === '/api/scan-shelf' && req.method === 'POST') return await scanShelf(req, res, ip);
     if (path === '/api/chat' && req.method === 'POST') return await chat(req, res, { ip, send, body, secret, settings, limited, db, countUsage, checkSameOrigin });
-    if (path === '/api/pulse' || path.startsWith('/api/auth/') || path.startsWith('/api/me/') || path.startsWith('/api/passport/') || path.startsWith('/api/friends') || path.startsWith('/api/inbox/')) {
+    if (path === '/api/pulse' || path.startsWith('/api/book-notes/') || path.startsWith('/api/auth/') || path.startsWith('/api/me/') || path.startsWith('/api/passport/') || path.startsWith('/api/friends') || path.startsWith('/api/inbox/')) {
       return await handleReaderRoutes(req, res, {
         path, parsedUrl, ip, db, ensure, send, body, limited, checkSameOrigin, cookies,
         verifyGoogle, getGoogleClientId, tagSet: TAG_SET, sanitizeBookPayload, allowLocal: ALLOW_LOCAL,
