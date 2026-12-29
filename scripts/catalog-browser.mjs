@@ -11,11 +11,12 @@ const browser = await chromium.launch();
 after(() => browser.close());
 const site = new URL('../site/', import.meta.url);
 const catalog = readFileSync(new URL('data/catalog_extra.json', site));
+const readerDnaBody = readFileSync(new URL('data/reader_dna.json', site));
 const [first, second] = JSON.parse(catalog);
 const siteFiles = new Set(['/index.html', '/observatory.js', '/claude-shim.js', '/librarian.js']);
 const saved = { books: [first.id], q: [second.id], off: [first.id], step: 'play' };
 
-async function fixture(t, { search = '', initial, broken = false, found = [] } = {}) {
+async function fixture(t, { search = '', initial, broken = false, withReaderDna = false, found = [] } = {}) {
   const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -38,6 +39,9 @@ async function fixture(t, { search = '', initial, broken = false, found = [] } =
       else await route.fulfill({ contentType: 'application/json', body: catalog });
       fetched.resolve();
       return;
+    }
+    if (path === '/data/reader_dna.json' && withReaderDna) {
+      return route.fulfill({ contentType: 'application/json', body: readerDnaBody });
     }
     if (path === '/api/passport/testreader') return route.fulfill({ json: { passport: {
       handle: 'testreader', name: 'Test Reader', books: [first], topGenes: ['cyberpunk'], booksCount: 1,
@@ -139,4 +143,19 @@ test('a cloud restore replaces local pending titles while the catalog loads', as
   await load();
   const state = await page.evaluate(() => window.SDNA.exportState());
   for (const key of ['books', 'q', 'off']) assert.deepEqual(state[key], cloud[key]);
+});
+
+test('reader DNA sidecar lights up consensus, gene receipts, co-loves, and 11 feel dials', async t => {
+  const { page, load } = await fixture(t, { search: '?book=blindsight', withReaderDna: true });
+  await load();
+  const dlg = page.getByRole('dialog', { name: 'Blindsight' });
+  await dlg.waitFor();
+  await dlg.locator('.d-pulse').waitFor();
+  assert.match(await dlg.locator('.d-pulse').innerText(), /Source-verified DNA/);
+  assert.ok(await dlg.locator('.lb-feel > div, .d-feel .feel').count() >= 10, 'Expected 11 evidenced feel dials on sequenced book');
+  assert.ok(await dlg.locator('.d-cl-c').count() >= 1, 'Expected evidenced reader co-love cards');
+  const firstGeneBtn = dlg.locator('.vgn').first();
+  await firstGeneBtn.click();
+  await dlg.locator('.d-grec:not([hidden])').waitFor();
+  assert.match(await dlg.locator('.d-grec').innerText(), /Source:/);
 });

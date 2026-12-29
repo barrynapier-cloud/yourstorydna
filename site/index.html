@@ -268,6 +268,7 @@ const TAGS = {
   satire: ['Sharp satire', 'Witty, biting social commentary']
 };
 const AXES = [['action', 'Action', 'Quiet', 'Relentless'], ['weird', 'Weird', 'Familiar', 'Deeply strange'], ['density', 'Density', 'Breezy', 'Thick'], ['pace', 'Pace', 'Slow burn', "Can't stop"], ['scale', 'Scale', 'One city', 'Galactic']];
+const EXTRA_AXES = [['darkness', 'Darkness', 'Cozy', 'Bleak'], ['humor', 'Humor', 'Deadly serious', 'Laugh out loud'], ['hope', 'Hope', 'Doom', 'Uplifting'], ['romance', 'Romance', 'None', 'Central'], ['complexity', 'Complexity', 'Easy to follow', 'Bring notes'], ['emotional_weight', 'Weight', 'Light', 'Gutting']];
 // Shared by the three UI options: book data helpers, matching, generated cover art, the open-book detail.
 // Genre sets: each genre is its own selectable set of books and genes. Add a key to GENRE_ON to bring one in.
 const GENRES = { sf: 'Sci-fi', fantasy: 'Fantasy', thriller: 'Thriller & mystery', horror: 'Horror & weird', literary: 'Literary fiction', historical: 'Historical & adventure' }, GENRE_ON = Object.keys(GENRES);
@@ -282,6 +283,7 @@ const tl = t => TAGS[t][0];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const VERD = [['must', 'Must read'], ['days', 'Thought about it for days'], ['brain', 'Broke my brain'], ['3am', 'Stayed up till 3am'], ['turner', 'Page turner'], ['wrecked', 'Wrecked me'], ['guilty', 'Guilty pleasure'], ['slowworth', 'Slow start, worth it'], ['hype', 'Overhyped'], ['slog', 'A slog'], ['notme', 'Not for me'], ['quit', 'Quit it']];
+const VERD_LBL = Object.fromEntries([...VERD, ['pushed', 'Pushed it on everyone'], ['reread', 'Would read again'], ['ideas', 'Cool ideas, flat story'], ['ending', 'Great until the ending'], ['fine', 'Fine, forgettable']]);
 function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
 function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const shared = (a, b) => tagsOf(a).filter(t => tagsOf(b).includes(t));
@@ -500,6 +502,48 @@ function hydrateBookExtras(root, b) {
       }
     }).catch(() => {});
 }
+function readerPulseHTML(b) {
+  const d = b.rdna; if (!d) return '';
+  const vd = Array.isArray(d.vd) ? d.vd.slice(0, 5) : [];
+  const sh = Array.isArray(d.sh) && d.sh.length === 2 ? d.sh : null;
+  const turnWord = sh ? (sh[1] === 'explodes' ? 'Explodes' : sh[1] === 'sags' ? 'Slows' : 'Clicks') + ` around ${sh[0]}% in` : '';
+  if (!vd.length && !turnWord && !d.vc) return '';
+  return `<div class="d-pulse">
+    <div class="d-pulse-h"><span>Reader consensus${d.vs ? ` · ${d.vs} reactions` : ''}</span>${d.vc ? `<b>Source-verified DNA · ${d.vc} genes</b>` : ''}</div>
+    <div class="d-pulse-p">${vd.map(x => `<span class="d-vp${['hype','slog','notme','quit'].includes(x[0]) ? ' neg' : ''}">${esc(VERD_LBL[x[0]] || x[0])}<i>${+x[1]}</i></span>`).join('')}${turnWord ? `<span class="d-vp turn">${esc(turnWord)}</span>` : ''}</div>
+  </div>`;
+}
+function verifiedGenesHTML(b) {
+  const d = b.rdna; if (!d || !d.rc || typeof d.rc !== 'object') return '';
+  const entries = Object.entries(d.rc).slice(0, 14);
+  if (!entries.length) return '';
+  return `<h3>Source-verified Story DNA <small>tap any gene to inspect its receipt</small></h3>
+  <div class="d-vgn">${entries.map(([slug]) => {
+    const gm = GENE_MAP[slug], nm = gm ? gm[1] : slug.replace(/_/g, ' '), isV = slug.startsWith('vibe_');
+    return `<button type="button" class="vgn${isV ? ' vb' : ''}" data-grec="${esc(slug)}"${isV ? ` style="--vc:${vcol(slug)}"` : ''}>${esc(nm)}</button>`;
+  }).join('')}</div>
+  <div class="d-grec" hidden></div>`;
+}
+function coLovesHTML(b) {
+  const d = b.rdna; if (!d || !Array.isArray(d.cl) || !d.cl.length) return '';
+  const rows = d.cl.filter(c => c && c.t).slice(0, 4);
+  if (!rows.length) return '';
+  return `<h3>Readers who loved this also loved</h3><div class="d-cl">${rows.map(c => {
+    const hit = c.id && byId[c.id];
+    const gNames = (Array.isArray(c.g) ? c.g : []).map(s => (GENE_MAP[s] && GENE_MAP[s][1]) || s.replace(/_/g, ' ')).slice(0, 3);
+    const body = `<div class="d-cl-top"><b>${esc(c.t)}</b><span>${esc(c.a || '')}</span>${c.m > 1 ? `<i>${+c.m} readers</i>` : ''}</div>${gNames.length ? `<p class="d-cl-g">Shared DNA: ${esc(gNames.join(', '))}</p>` : ''}${c.q ? `<p class="d-cl-q">"${esc(c.q)}"</p>` : ''}`;
+    return hit ? `<button type="button" class="d-cl-c" data-sopen="${esc(hit.id)}">${body}</button>` : `<div class="d-cl-c">${body}</div>`;
+  }).join('')}</div>`;
+}
+function feelHTML(b) {
+  const sc = b.rdna && b.rdna.sc;
+  const primary = AXES.map((a, i) => {
+    const v = sc && sc[a[0]] != null ? +sc[a[0]] : b.ax[i];
+    return `<div class="feel"><span>${a[2]}</span><i><b style="left:${clamp((v - 1) * 25, 0, 100)}%"></b></i><span>${a[3]}</span></div>`;
+  }).join('');
+  const extra = sc ? EXTRA_AXES.filter(a => sc[a[0]] != null).map(a => `<div class="feel ext"><span>${a[2]}</span><i><b style="left:${clamp((+sc[a[0]] - 1) * 25, 0, 100)}%"></b></i><span>${a[3]}</span></div>`).join('') : '';
+  return `<div class="d-feel">${primary}${extra}</div>`;
+}
 function detailHTML(b, S) {
   const inBooks = (S.books || []).includes(b.id), inOff = (S.off || []).includes(b.id), inNow = (S.now || []).includes(b.id), inQ = (S.q || []).includes(b.id);
   const hasDna = typeof act === 'function' && act().length > 0;
@@ -519,12 +563,15 @@ ${pct ? `<div class="d-dna"><b>${pct}% DNA Match</b><span>${esc(why(b))}</span><
   <button class="btn sm" data-bsend>Send to friend</button>
 </div>
 <div class="d-sendbox" hidden></div>
+${readerPulseHTML(b)}
 ${seriesHTML(b, S)}
 ${fulfillHTML(b)}
 <div class="d-comm" data-bcomm="${esc(b.id)}" hidden></div>
 ${typeof readersHTML === 'function' ? readersHTML(b) : ''}
+${coLovesHTML(b)}
 <h3>What did it for you? <small>${inBooks ? 'shapes your strands' : 'tapping a gene adds this book to your DNA'}</small></h3><div class="d-ing">${tagsOf(b).map(t => `<button class="ing${S.love[b.id + '|' + t] ? ' on' : ''}" data-love="${t}" title="${esc(TAGS[t][1])}">${tl(t)}</button>`).join('')}</div>
-<h3>How it feels</h3><div class="d-feel">${AXES.map((a, i) => `<div class="feel"><span>${a[2]}</span><i><b style="left:${(b.ax[i] - 1) * 25}%"></b></i><span>${a[3]}</span></div>`).join('')}</div>
+${verifiedGenesHTML(b)}
+<h3>How it feels${b.rdna && b.rdna.sc ? ' <small>11 evidenced dials</small>' : ''}</h3>${feelHTML(b)}
 <h3>Your verdict <small>pick up to two</small></h3><div class="d-verd">${VERD.map(v => `<button class="vd${(S.v[b.id] || []).includes(v[0]) ? ' on' : ''}" data-vd="${v[0]}">${v[1]}</button>`).join('')}</div>
 <h3>Your reading note <small>synced across devices</small></h3>
 <div class="d-note"><input type="text" maxlength="240" data-bnote placeholder="What stuck with you, who recommended it, or where you left off..." value="${esc(noteVal)}" aria-label="Your note on ${esc(b.t)}"></div>`;
@@ -546,6 +593,18 @@ function wireDetail(root, cur, S, after, reopen) {
   });
   root.addEventListener('click', e => {
     const b = cur(), t = e.target.closest('button'); if (!b || !t) return;
+    if (t.dataset.grec) {
+      const slug = t.dataset.grec, rec = b.rdna && b.rdna.rc && b.rdna.rc[slug], box = root.querySelector('.d-grec');
+      if (!rec || !box) return;
+      const wasOn = t.classList.contains('on');
+      root.querySelectorAll('.vgn.on').forEach(n => n.classList.remove('on'));
+      if (wasOn) { box.hidden = true; return; }
+      t.classList.add('on');
+      const gm = GENE_MAP[slug], nm = gm ? gm[1] : slug.replace(/_/g, ' '), ds = gm ? gm[2] : '';
+      box.hidden = false;
+      box.innerHTML = `<b>${esc(nm)}</b>${ds ? `<span> · ${esc(ds)}</span>` : ''}<p>"${esc(rec[0])}"</p>${rec[2] && /^https:\/\//.test(rec[2]) ? `<a href="${esc(rec[2])}" target="_blank" rel="noopener nofollow">Source: ${esc(rec[1] || 'Public review')}</a>` : ''}`;
+      return;
+    }
     if (t.dataset.sopen) { const nb = byId[t.dataset.sopen]; if (nb && reopen) reopen(nb); return; }
     if (t.dataset.blib != null) {
       closeBook();
@@ -674,6 +733,26 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .d-cst{background:#7CE6B81c;border-color:#7CE6B866;color:#9FF5CE}
 .d-crow p{margin:4px 0 0;font-size:14px;line-height:1.42;color:#EEF3FF;font-style:italic}
 .m-pill{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#5CE1FF22;border:1px solid #5CE1FF66;color:#5CE1FF;font:800 10.5px/1.2 Manrope,sans-serif;letter-spacing:.08em;vertical-align:middle}
+.d-pulse{margin-top:1.1em;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#5CE1FF12,#7CE6B80d);border:1px solid #5CE1FF44}
+.d-pulse-h{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:9px;font:800 11px/1.2 Manrope,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:var(--mute,#AEB9DA)}
+.d-pulse-h b{color:#7CE6B8;letter-spacing:.06em;text-transform:none;font-size:11.5px}
+.d-pulse-p,.d-vgn{display:flex;flex-wrap:wrap;gap:7px}
+.d-vp{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#ffffff0d;border:1px solid #ffffff26;font:700 12.5px/1.1 Manrope,sans-serif;color:#EFF4FF}
+.d-vp i{font-style:normal;color:#5CE1FF;font-weight:800}
+.d-vp.neg{border-color:#FF8A5C55;color:#FFD5C2}.d-vp.neg i{color:#FF8A5C}
+.d-vp.turn{border-color:#FFC85766;background:#FFC85717;color:#FFE29E}
+.vgn{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid #ffffff29;background:#ffffff08;color:#DCE5FF;font:600 12.5px/1 Manrope,sans-serif;cursor:pointer;transition:border-color .15s,background .15s}
+.vgn.vb{border-color:color-mix(in srgb,var(--vc,#5CE1FF) 55%,transparent);color:var(--vc,#5CE1FF);background:color-mix(in srgb,var(--vc,#5CE1FF) 12%,transparent)}
+.vgn:hover,.vgn.on{border-color:#5CE1FF;background:#5CE1FF24;color:#fff}
+.d-grec{margin-top:9px;padding:11px 13px;border-radius:12px;background:#050816cc;border:1px solid #5CE1FF55;font-size:13px;line-height:1.45}
+.d-grec b{color:#5CE1FF}.d-grec span{color:var(--mute)}.d-grec p{margin:6px 0 4px;font-style:italic;color:#EFF4FF}.d-grec a{color:#7CE6B8;font-size:12px}
+.d-cl{display:grid;gap:9px}
+.d-cl-c{display:block;width:100%;text-align:left;padding:11px 13px;border-radius:13px;border:1px solid #ffffff22;background:#ffffff08;color:var(--ink);font:inherit;cursor:pointer;transition:border-color .16s,background .16s}
+button.d-cl-c:hover{border-color:#5CE1FF88;background:#5CE1FF14}
+.d-cl-top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}.d-cl-top b{font-size:14.5px;color:#fff}.d-cl-top span{font-size:13px;color:var(--mute)}.d-cl-top i{margin-left:auto;font-style:normal;font:800 11px/1 Manrope,sans-serif;color:#5CE1FF;padding:3px 8px;border-radius:999px;background:#5CE1FF1c}
+.d-cl-g{margin:5px 0 0;font-size:12px;color:#9FF5CE;font-weight:600}
+.d-cl-q{margin:5px 0 0;font-size:13px;line-height:1.4;color:#DCE5FF;font-style:italic}
+.feel.ext b{background:#B79CFF}
 :focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 </style>`);
 
@@ -739,28 +818,28 @@ const ABOUT = {
 const R = 'https://www.reddit.com/r/';
 const SAYS = {
   'hyperion': [
-    { k: 'love', q: 'The book is flat out amazing. It\'s one of the few pre internet-age Scifi novels that still comes across as believable with its technology aspect.', by: 'u/RedCoffeeEyes', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsb98yh/' },
-    { k: 'love', q: 'Speaking of horror, I thought the Priest\'s tale was a perfectly executed example of slowly mounting horror.', by: 'u/Zero2079', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsbpmnm/' },
-    { k: 'love', q: 'The Scholar\'s Tale was the one that hit me the hardest... That\'s just a sad concept, implacable and inevitable loss.', by: 'u/Nidafjoll', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsckmcp/' },
-    { k: 'lost', q: '…I could barely make it 100 pages before I shelved it and haven\'t touched it since.', by: 'u/Roughsauce', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsbka4m/' }],
+    { k: 'love', q: 'The book is flat out amazing. It\'s one of the few pre internet-age Scifi novels that still comes across as believable with its technology aspect.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsb98yh/' },
+    { k: 'love', q: 'Speaking of horror, I thought the Priest\'s tale was a perfectly executed example of slowly mounting horror.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsbpmnm/' },
+    { k: 'love', q: 'The Scholar\'s Tale was the one that hit me the hardest... That\'s just a sad concept, implacable and inevitable loss.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsckmcp/' },
+    { k: 'lost', q: '…I could barely make it 100 pages before I shelved it and haven\'t touched it since.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/mdt314/comment/gsbka4m/' }],
   'neuromancer': [
-    { k: 'love', q: 'It\'s a very long weird poem, honestly, the same way Moby Dick is. Beautiful and strange, the whole way through.', by: 'u/human_consequences', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/comment/o8aloy6/' },
-    { k: 'love', q: 'One of my favorite books. It boggles my mind that Gibson wrote Neuromancer on a typewriter.', by: 'u/nicklikesfire', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/comment/o89wola/' },
-    { k: 'love', q: 'It’s so good, it never gets old. Go back to it every year.', by: 'u/darthmcchub', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/comment/o89tqe5/' },
-    { k: 'lost', q: 'The story does feel a bit generic now that cyberpunk is a popular thing, but I thought it was still engaging and enjoyable.', by: 'u/padre_hoyt', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/just_finished_neuromancer_really_enjoyed_it/' }],
+    { k: 'love', q: 'It\'s a very long weird poem, honestly, the same way Moby Dick is. Beautiful and strange, the whole way through.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/comment/o8aloy6/' },
+    { k: 'love', q: 'One of my favorite books. It boggles my mind that Gibson wrote Neuromancer on a typewriter.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/comment/o89wola/' },
+    { k: 'love', q: 'It’s so good, it never gets old. Go back to it every year.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/comment/o89tqe5/' },
+    { k: 'lost', q: 'The story does feel a bit generic now that cyberpunk is a popular thing, but I thought it was still engaging and enjoyable.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1rizfac/just_finished_neuromancer_really_enjoyed_it/' }],
   'annihilation': [
-    { k: 'love', q: 'I really like the overall vibe of deep thought it had if that makes sense. Like I didn’t have to have the message overly described to me.', by: 'u/theconfinesoffear', src: 'r/printSF', url: R + 'printSF/comments/1jp71g8/comment/mkygcvz/' },
-    { k: 'love', q: 'If I did not read them, I would still be thinking about annhilation.', by: 'u/pageofswrds', src: 'r/printSF', url: R + 'printSF/comments/1jp71g8/comment/mkxhk22/' }],
+    { k: 'love', q: 'I really like the overall vibe of deep thought it had if that makes sense. Like I didn’t have to have the message overly described to me.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1jp71g8/comment/mkygcvz/' },
+    { k: 'love', q: 'If I did not read them, I would still be thinking about annhilation.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1jp71g8/comment/mkxhk22/' }],
   'altered-carbon': [
-    { k: 'love', q: 'I really like anti-heroes and thought Kovacs stuck a great balance there.', by: 'u/polyology', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdkzafz/' },
-    { k: 'love', q: 'That said, one of the reasons I liked the book was that it gave off a very definite "sci-fi noir" feel that was exactly what I wanted.', by: 'u/Gleem_', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdl06xq/' },
-    { k: 'love', q: 'It seems to be a Marmite book. You either love it or hate it.', by: 'u/karadan100', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdl4ggu/' },
-    { k: 'lost', q: '…a cool concept and premise, but poorly executed.', by: 'u/crayonroyalty', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdkt6vp/' }],
+    { k: 'love', q: 'I really like anti-heroes and thought Kovacs stuck a great balance there.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdkzafz/' },
+    { k: 'love', q: 'That said, one of the reasons I liked the book was that it gave off a very definite "sci-fi noir" feel that was exactly what I wanted.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdl06xq/' },
+    { k: 'love', q: 'It seems to be a Marmite book. You either love it or hate it.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdl4ggu/' },
+    { k: 'lost', q: '…a cool concept and premise, but poorly executed.', by: 'Reader', src: 'r/printSF', url: R + 'printSF/comments/1r8zw4/comment/cdkt6vp/' }],
   'blindsight': [
-    { k: 'love', q: 'Six years later details from that book still haunt me, and I love that.', by: 'u/MAJOR_Blarg', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr4udol/' },
-    { k: 'love', q: 'I liked it a lot, and it’s one of the few books whose ideas continue to linger in my head.', by: 'u/captainhaddock', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr55ku4/' },
-    { k: 'lost', q: 'I don\'t think it\'s a book written to be liked.', by: 'u/kmmontandon', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr557be/' },
-    { k: 'lost', q: '…the writing style and some characters (e.g. the vampire) absolutely didn\'t work for me.', by: 'u/Brukselles', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr585a8/' }]
+    { k: 'love', q: 'Six years later details from that book still haunt me, and I love that.', by: 'Reader', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr4udol/' },
+    { k: 'love', q: 'I liked it a lot, and it’s one of the few books whose ideas continue to linger in my head.', by: 'Reader', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr55ku4/' },
+    { k: 'lost', q: 'I don\'t think it\'s a book written to be liked.', by: 'Reader', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr557be/' },
+    { k: 'lost', q: '…the writing style and some characters (e.g. the vampire) absolutely didn\'t work for me.', by: 'Reader', src: 'r/scifi', url: R + 'scifi/comments/1aulobf/comment/kr585a8/' }]
 };
 B.forEach(b => { if (ABOUT[b.id]) b.about = ABOUT[b.id]; if (SAYS[b.id]) b.says = SAYS[b.id]; });
 function readersHTML(b, n) {
@@ -865,7 +944,7 @@ function openBook(b, S, o = {}) {
   el.addEventListener('click', e => { if (e.target === el || e.target.classList.contains('ob-in') || e.target.closest('.ob-x')) closeBook(); });
   const bk = el.querySelector('.bk');
   el.addEventListener('pointermove', e => { if (calm) return; bk.style.setProperty('--ry', ((e.clientX / innerWidth - .5) * 26).toFixed(1) + 'deg'); bk.style.setProperty('--rx', ((.5 - e.clientY / innerHeight) * 14).toFixed(1) + 'deg'); });
-  document.body.append(el); OB = { el, o, prev }; el.querySelector('.ob-x').focus({ preventScroll: true });
+  document.body.append(el); OB = { el, o, prev, bid: b.id }; el.querySelector('.ob-x').focus({ preventScroll: true });
 }
 function closeBook() { if (!OB) return; const { el, o, prev } = OB; OB = null; el.classList.add('out'); setTimeout(() => el.remove(), 240); if (prev && prev.focus) prev.focus({ preventScroll: true }); o.close && o.close(); }
 function openQueue(S, o = {}) {
@@ -1062,6 +1141,7 @@ function matchPct(b) {
 function recs(n) { const w = weights(), a = avg(), ser = new Set(), out = [];
   const r = B.filter(b => !S.books.includes(b.id) && !S.nope.includes(b.id)).map(b => [score(b, w, a), b]).sort((p, q) => q[0] - p[0]);
   for (const [, b] of r) { if (b.series && ser.has(b.series)) continue; if (b.series) ser.add(b.series); out.push(b); if (out.length === n) break; } return out; }
+const GENE_MAP = Object.fromEntries(GENES.map(g => [g[0], g]));
 const VIBES_LIST = GENES.filter(g => g[3] === 'Vibes');
 const VIBE_MAP = Object.fromEntries(VIBES_LIST.map(g => [g[0], { slug: g[0], name: g[1], desc: g[2], grp: g[4] }]));
 const VIBE_COL = { 'Warm and light': '#7CE6B8', 'Dark and heavy': '#B79CFF', 'Big and loud': '#FFC857', 'Strange and dreamy': '#5CE1FF', 'Look and texture': '#FF66C4' };
@@ -1138,9 +1218,27 @@ function onCatalogHydrated() {
   if (step === 'pick') grid();
   else if (drawer === 'all' || drawer === 'vibes' || drawer === 'next') render();
 }
+let RDNA = {};
+function applyReaderDna(b, d) {
+  if (!b || !d) return;
+  b.rdna = d;
+  if (Array.isArray(d.gn) && d.gn.length) {
+    b.gn = d.gn;
+    d.gn.forEach(s => { const m = GENE_TAG[s] && TAGS[GENE_TAG[s]] ? GENE_TAG[s] : TAGS[s] ? s : null; if (m && !b.tags.includes(m) && b.tags.length < 6) b.tags.push(m); });
+  }
+  if (Array.isArray(d.ax) && d.ax.length === 5) b.ax = d.ax.map(v => clamp(Math.round(+v || 3), 1, 5));
+  if (d.free && d.free.url && /^https:\/\//.test(d.free.url)) b.free = d.free;
+  if (Array.isArray(d.says) && d.says.length) b.says = d.says;
+}
 const baseCatalog = (async () => { try { const r = await fetch('/data/catalog_extra.json'); if (!r.ok) return; const arr = await r.json(); let n = 0;
-  (Array.isArray(arr) ? arr : []).forEach(k => { if (!k || !k.id || byId[k.id]) return; const b = clean(k, true); if (!b) return; B.push(b); byId[b.id] = b; n++; });
+  (Array.isArray(arr) ? arr : []).forEach(k => { if (!k || !k.id || byId[k.id]) return; const b = clean(k, true); if (!b) return; if (RDNA[b.id]) applyReaderDna(b, RDNA[b.id]); B.push(b); byId[b.id] = b; n++; });
   if (n) onCatalogHydrated(); } catch (e) {} })();
+const readerDnaCatalog = (async () => { try { const r = await fetch('/data/reader_dna.json'); if (!r.ok) return; const map = await r.json(); if (!map || typeof map !== 'object') return;
+  RDNA = map;
+  Object.entries(map).forEach(([id, d]) => { if (byId[id]) applyReaderDna(byId[id], d); });
+  if (window.FRAG && window.FRAG.refreshIfOpen) window.FRAG.refreshIfOpen(map);
+  if (OB && OB.bid && map[OB.bid] && byId[OB.bid]) openBook(byId[OB.bid], S, OB.o);
+  else if (drawer === 'vibes' || drawer === 'next') render(); } catch (e) {} })();
 const savedCatalog = (async () => { try { DB = window.claude && await window.claude.use('db'); if (!DB) return; const snap = await DB.collection('books').limit(1000).get(); let n = 0;
   snap.docs.forEach(d => { const b = clean(d.data()); if (b && !byId[b.id] && !B.some(x => x.t.toLowerCase() === b.t.toLowerCase())) { B.push(b); byId[b.id] = b; n++; } });
   if (n) onCatalogHydrated(); } catch (e) {} })();
@@ -2282,7 +2380,19 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     const el = document.createElement('div'); el.className = 'lo lo-' + kind; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label); el.style.setProperty('--g', glow);
     el.innerHTML = `<div class="lo-bar"><button class="lo-back" hidden>&larr; Back</button><button class="lo-x">Close</button></div><div class="lo-in"></div>`;
     el.addEventListener('click', e => {
-      const t = e.target.closest('[data-lbook],[data-sopen],[data-lq],[data-lnow],[data-ldna],[data-llib],[data-lshare],[data-frag],[data-group],[data-start],.lo-x,.lo-back'); if (e.target === el) return close(); if (!t) return;
+      const t = e.target.closest('[data-grec],[data-lbook],[data-sopen],[data-lq],[data-lnow],[data-ldna],[data-llib],[data-lshare],[data-frag],[data-group],[data-start],.lo-x,.lo-back'); if (e.target === el) return close(); if (!t) return;
+      if (t.dataset.grec) {
+        const bk = OV && OV.bid && byId[OV.bid], slug = t.dataset.grec, rec = bk && bk.rdna && bk.rdna.rc && bk.rdna.rc[slug], box = el.querySelector('.d-grec');
+        if (!rec || !box) return;
+        const wasOn = t.classList.contains('on');
+        el.querySelectorAll('.vgn.on').forEach(n => n.classList.remove('on'));
+        if (wasOn) { box.hidden = true; return; }
+        t.classList.add('on');
+        const gm = GENE_MAP[slug], nm = gm ? gm[1] : slug.replace(/_/g, ' '), ds = gm ? gm[2] : '';
+        box.hidden = false;
+        box.innerHTML = `<b>${esc(nm)}</b>${ds ? `<span> · ${esc(ds)}</span>` : ''}<p>"${esc(rec[0])}"</p>${rec[2] && /^https:\/\//.test(rec[2]) ? `<a href="${esc(rec[2])}" target="_blank" rel="noopener nofollow">Source: ${esc(rec[1] || 'Public review')}</a>` : ''}`;
+        return;
+      }
       if (t.classList.contains('lo-x')) return close();
       if (t.classList.contains('lo-back')) { stack.pop(); const p = stack.pop(); return p ? (p[0] === 'b' ? book(byId[p[1]]) : frag(p[1])) : close(); }
       if (t.dataset.lbook) return book(byId[t.dataset.lbook]);
@@ -2346,11 +2456,14 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     else if (sc >= 4) out.push(['The size of it', 'The canvas is enormous and the book actually fills it.']);
     return out.slice(0, 4);
   }
-  function book(b) {
+  function book(b, replaceTop = false) {
     if (!b) return; const fr = fragsOf(b), main = fr[0], q = (b.says || []).filter(x => x && x.q && x.url);
-    const el = shell('book', b.t, main ? col(main) : 'var(--acc)'); stack.push(['b', b.id]); OV.el.querySelector('.lo-back').hidden = stack.length < 2;
+    if (replaceTop && stack.length && stack[stack.length - 1][0] === 'b' && stack[stack.length - 1][1] === b.id) stack.pop();
+    const el = shell('book', b.t, main ? col(main) : 'var(--acc)'); OV.bid = b.id; stack.push(['b', b.id]); OV.el.querySelector('.lo-back').hidden = stack.length < 2;
     const meta = [GENRES[b.genre] || 'Fiction', b.y, estReadLabel(b), b.series ? esc(b.series) + (b.no ? ' #' + b.no : '') : ''].filter(Boolean).join(' · ');
     const inBooks = S.books.includes(b.id), inQ = S.q.includes(b.id), inNow = (S.now || []).includes(b.id), pct = !inBooks && act().length ? matchPct(b) : 0;
+    const sc = b.rdna && b.rdna.sc;
+    const allAxes = sc ? [...AXES, ...EXTRA_AXES.filter(a => sc[a[0]] != null)] : AXES;
     el.innerHTML = `<header class="lb-top"><div class="lb-cv"></div><div class="lb-hd"><p class="lo-k">Overview${pct ? ` · <span style="color:#5CE1FF">${pct}% DNA Match</span>` : ''}</p><h2>${esc(b.t)}</h2><p class="lb-by">${esc(b.a)}${meta ? `<span>${meta}</span>` : ''}</p>
 <p class="lb-line">${esc(line(b))}</p>
 <div class="d-act" style="margin-top:14px">
@@ -2359,12 +2472,15 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   <button type="button" class="btn sm" data-llib="${esc(b.id)}">Ask Librarian</button>
   <button type="button" class="btn sm" data-lshare="${esc(b.id)}">Share</button>
 </div>
-<div class="lb-feel">${AXES.map((a, i) => `<div><span>${a[2]}</span><i><b style="left:${(b.ax[i] - 1) * 25}%"></b></i><span>${a[3]}</span></div>`).join('')}</div></div></header>
+${readerPulseHTML(b)}
+<div class="lb-feel">${allAxes.map((a, i) => { const v = sc && sc[a[0]] != null ? +sc[a[0]] : b.ax[i]; return `<div><span>${a[2]}</span><i><b style="left:${clamp((v - 1) * 25, 0, 100)}%"></b></i><span>${a[3]}</span></div>`; }).join('')}</div></div></header>
 ${seriesHTML(b, S) ? `<section class="lb-s">${seriesHTML(b, S)}</section>` : ''}
 <section class="lb-s" data-bmeta="${esc(b.id)}"${b.about ? '' : ' hidden'}><p class="lo-k">The story</p><p class="lb-about">${esc(b.about || '')}</p></section>
+${verifiedGenesHTML(b) ? `<section class="lb-s">${verifiedGenesHTML(b)}</section>` : ''}
 <section class="lb-s" data-bcomm="${esc(b.id)}" hidden></section>
 <section class="lb-s"><p class="lo-k">Why people love it</p><ul class="lb-why">${loves(b).map(([h, p, t]) => `<li${t ? ` style="--g:${col(t)}"` : ''}><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('')}</ul></section>
-${q.length ? `<section class="lb-s"><p class="lo-k">What readers say <small>their words, linked to the source</small></p><ul class="lb-say">${q.slice(0, 4).map(x => `<li class="${x.k === 'lost' ? 'lost' : ''}"><p>${esc(x.q)}</p><a href="${esc(x.url)}" target="_blank" rel="noopener nofollow">${esc(x.by)} on ${esc(x.src)}${x.k === 'lost' ? ' · not for everyone' : ''}</a></li>`).join('')}</ul></section>` : ''}
+${q.length ? `<section class="lb-s"><p class="lo-k">What readers say <small>their words, linked to the source</small></p><ul class="lb-say">${q.slice(0, 5).map(x => `<li class="${x.k === 'lost' ? 'lost' : ''}"><p>${esc(x.q)}</p><a href="${esc(x.url)}" target="_blank" rel="noopener nofollow">${esc(x.by)} on ${esc(x.src)}${x.k === 'lost' ? ' · not for everyone' : ''}</a></li>`).join('')}</ul></section>` : ''}
+${coLovesHTML(b) ? `<section class="lb-s">${coLovesHTML(b)}</section>` : ''}
 <section class="lb-s"><p class="lo-k">Key DNA fragments</p><p class="lb-note">The pieces this story is built from. Finish the book and they join your collection. Tap one to see what it is and who else carries it.</p><div class="lb-fr"></div></section>
 <section class="lb-s"><p class="lo-k">Shares the most DNA</p><div class="lb-next"></div></section>
 <section class="lb-s">${fulfillHTML(b)}</section>
@@ -2423,7 +2539,7 @@ ${pals.length ? `<section class="lb-s"><p class="lo-k">Often found with</p><div 
 
   // on the lander, books open the lander page, not the in-app sheet
   const appOpen = openBook; openBook = (b, S, o) => (typeof step !== 'undefined' && step === 'land') ? book(b) : appOpen(b, S, o);
-  window.FRAG = { card, frag, book, pick, art: t => LOVE[t] && TAGS[t] ? BASE + t + '.jpg' : '', has: t => !!(LOVE[t] && TAGS[t]) };
+  window.FRAG = { card, frag, book, pick, refreshIfOpen: map => { if (OV && OV.bid && map[OV.bid] && byId[OV.bid]) book(byId[OV.bid], true); }, art: t => LOVE[t] && TAGS[t] ? BASE + t + '.jpg' : '', has: t => !!(LOVE[t] && TAGS[t]) };
 
   document.head.insertAdjacentHTML('beforeend', `<style>
 .fc{--g:#5CE1FF;position:relative;display:block;aspect-ratio:2/3;width:100%;padding:0;border:0;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,color-mix(in srgb,var(--g) 45%,#070A18),#04050D 70%);color:#fff;font:inherit;text-align:left;cursor:pointer;isolation:isolate;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--g) 55%,#0000),0 14px 34px #000a;transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .25s ease-out,box-shadow .25s}
